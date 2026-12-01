@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import Svg, { Path } from 'react-native-svg';
 import { send, useFeed } from './bridge';
@@ -8,9 +8,15 @@ import { Button, colors, elapsed, Message, Meter, styles, units } from './ui';
 
 export const Dock = memo(function Dock({ active, canUpdate }) {
   const connection = useFeed('/connection', active, 2500, canUpdate);
+  const { top, bottom } = useSafeAreaInsets();
   const [pending, setPending] = useState('');
   const [message, setMessage] = useState(null);
   const shortcuts = connection.data?.shortcuts || [];
+  // Balance unequal screen insets so the grid is centered on the display.
+  const verticalPadding = {
+    paddingTop: styles.content.padding + Math.max(0, bottom - top),
+    paddingBottom: styles.content.padding + Math.max(0, top - bottom),
+  };
 
   async function launch(label) {
     setPending(label);
@@ -34,7 +40,7 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView style={local.dockScroll} contentContainerStyle={[styles.content, local.dockContent, verticalPadding]}>
       <Message error={Boolean(connection.error)}>
         {connection.error || (connection.data ? '' : 'Reading desktop shortcuts…')}
       </Message>
@@ -221,6 +227,18 @@ const processGridPadding = 12;
 const processGridGap = 8;
 const processAccent = '#f277b4';
 const processIconColors = ['#a685ee', '#79dfb3', '#9aceef', '#f3a475', '#b4e877', '#e981ba', '#e5d091'];
+const compareProcessNames = new Intl.Collator().compare;
+
+function rankProcesses(groups, metric) {
+  const ranked = [...groups].sort((a, b) =>
+    (b[metric] ?? -1) - (a[metric] ?? -1) || compareProcessNames(a.name, b.name));
+  const rows = [];
+  for (let index = 0; index < ranked.length; index += 2) {
+    // Keep list rows anchored to rank slots when the processes inside them move.
+    rows.push({ rank: String(index), groups: ranked.slice(index, index + 2) });
+  }
+  return { rows, peak: ranked[0]?.[metric] || 1 };
+}
 
 const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, width, onOpen }) {
   const firstCodePoint = name.codePointAt(0) ?? 63;
@@ -259,6 +277,7 @@ function ProcessSort({ label, selected, onPress }) {
 }
 
 export const Processes = memo(function Processes({ active, canUpdate, canOpen }) {
+  const processList = useRef(null);
   const refreshAfter = useRef(0);
   const canRefresh = useCallback(() => canUpdate() && performance.now() >= refreshAfter.current, [canUpdate]);
   const deferRefresh = useCallback(() => { refreshAfter.current = performance.now() + 200; }, []);
@@ -268,12 +287,13 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen })
   const [status, setStatus] = useState(null);
   const [ending, setEnding] = useState(false);
   const [layoutWidth, setLayoutWidth] = useState(0);
-  const groups = useMemo(() => [...(data?.groups || [])].sort((a, b) =>
-    (b[sort] ?? -1) - (a[sort] ?? -1) || a.name.localeCompare(b.name)
-  ), [data, sort]);
-  const group = groups.find(item => item.name === selected);
+  const rankings = useMemo(() => {
+    const groups = data?.groups || [];
+    return { cpu: rankProcesses(groups, 'cpu'), ram: rankProcesses(groups, 'ram') };
+  }, [data]);
+  const { rows, peak } = rankings[sort];
+  const group = data?.groups.find(item => item.name === selected);
   const eligible = group?.members.filter(row => row.endable) || [];
-  const peak = groups[0]?.[sort] || 1;
   const { width } = useWindowDimensions();
   const gridWidth = (layoutWidth || Math.min(width, 1000)) - processGridPadding * 2;
   const tileWidth = Math.floor((gridWidth - processGridGap) / 2);
@@ -285,13 +305,24 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen })
     setStatus(null);
     setSelected(name);
   }, [active, canOpen]);
-  const renderGroup = useCallback(({ item }) => (
-    <ProcessTile name={item.name} count={item.members.length} cpu={units(item.cpu, '%', 1, 1)}
-      ram={memory(item.ram)} usage={Math.round(100 * (item[sort] || 0) / peak)}
-      width={tileWidth} onOpen={openGroup} />
+  const renderRow = useCallback(({ item }) => (
+    <View style={local.processGridRow}>
+      {item.groups.map(group => (
+        <ProcessTile key={group.name} name={group.name} count={group.members.length}
+          cpu={units(group.cpu, '%', 1, 1)} ram={memory(group.ram)}
+          usage={Math.round(100 * (group[sort] || 0) / peak)} width={tileWidth} onOpen={openGroup} />
+      ))}
+    </View>
   ), [openGroup, peak, sort, tileWidth]);
-  const summary = data ? `Total CPU ${units(data.cpu, '%')} · ${data.count} processes · ${groups.length} groups` :
+  const summary = data ? `Total CPU ${units(data.cpu, '%')} · ${data.count} processes · ${data.groups.length} groups` :
     'Reading processes…';
+
+  function changeSort(metric) {
+    if (metric === sort || !canUpdate()) return;
+    deferRefresh();
+    processList.current?.scrollToOffset({ offset: 0, animated: false });
+    setSort(metric);
+  }
 
   function confirm(rows, all) {
     const label = all ? rows.length + ' processes in ' + selected : rows[0].name + ' (PID ' + rows[0].pid + ')';
@@ -327,15 +358,14 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen })
           </Text>
         </View>
         <View style={local.sortGroup}>
-          <ProcessSort label="CPU" selected={sort === 'cpu'} onPress={() => setSort('cpu')} />
-          <ProcessSort label="RAM" selected={sort === 'ram'} onPress={() => setSort('ram')} />
+          <ProcessSort label="CPU" selected={sort === 'cpu'} onPress={() => changeSort('cpu')} />
+          <ProcessSort label="RAM" selected={sort === 'ram'} onPress={() => changeSort('ram')} />
         </View>
       </View>
-      <FlatList data={groups} numColumns={2} keyExtractor={item => item.name}
-        columnWrapperStyle={local.processGridRow}
+      <FlatList ref={processList} data={rows} keyExtractor={item => item.rank}
         contentContainerStyle={local.processGrid} ListEmptyComponent={<Message error>{error}</Message>}
         windowSize={7} onScrollBeginDrag={deferRefresh} onScroll={deferRefresh} scrollEventThrottle={64}
-        renderItem={renderGroup} />
+        renderItem={renderRow} />
       <Modal visible={active && Boolean(selected)} animationType="slide" onRequestClose={() => { if (!ending) setSelected(''); }}>
         <SafeAreaView style={styles.app}>
           <View style={styles.frame}>
@@ -372,6 +402,8 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen })
 });
 
 const local = StyleSheet.create({
+  dockScroll: { flex: 1 },
+  dockContent: { flexGrow: 1, justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   shortcut: { width: '31%', flexGrow: 1, minHeight: 62 },
   metric: { width: '46%', flexGrow: 1 },
@@ -390,7 +422,7 @@ const local = StyleSheet.create({
   sortLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
   sortLabelSelected: { color: colors.text },
   processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 12, gap: 5 },
-  processGridRow: { gap: processGridGap },
+  processGridRow: { flexDirection: 'row', gap: processGridGap },
   processTile: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38,
     paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: '#322d37', borderRadius: 10,
     backgroundColor: '#1d1921', overflow: 'hidden' },
