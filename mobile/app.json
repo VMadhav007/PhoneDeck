@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "PhoneDeck",
+    "slug": "phonedeck",
+    "platforms": [
+      "android"
+    ],
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      "expo-audio",
+      "@react-native-community/datetimepicker"
+    ]
+  }
+}

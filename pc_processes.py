@@ -1,8 +1,22 @@
 """Sample Linux process counters and group processes by executable name."""
 import os
+import signal
 from pathlib import Path
 from threading import Lock
 from time import monotonic
+
+
+def executable_name(path, fallback):
+    try:
+        return (path / "exe").readlink().name.removesuffix(" (deleted)")
+    except OSError:
+        return fallback
+
+
+def can_end(path, state):
+    return (int(path.name) not in (1, os.getpid()) and state not in ("X", "Z")
+            and path.stat().st_uid == os.getuid()
+            and hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"))
 
 
 class Processes:
@@ -36,19 +50,17 @@ class Processes:
                     fields = row[end + 2:].split()
                     key = (int(path.name), int(fields[19]))  # PID and start time
                     used = int(fields[11]) + int(fields[12])
+                    endable = can_end(path, fields[0])
                     ram = max(0, int(fields[21])) * page_size
                 except (OSError, ValueError, IndexError):
                     continue  # Exited or became inaccessible during this scan.
-                try:
-                    app = (path / "exe").readlink().name.removesuffix(" (deleted)")
-                except OSError:
-                    app = name
+                app = executable_name(path, name)
                 current[key] = used
                 cpu = None
                 if span > 0 and key in self.previous:
                     cpu = max(0, used - self.previous[key]) * 100 / span
                 group = groups.setdefault(app, dict(name=app, cpu=None, ram=0, members=[]))
-                group["members"].append(dict(pid=key[0], name=name, cpu=cpu, ram=ram))
+                group["members"].append(dict(pid=key[0], start=key[1], name=name, cpu=cpu, ram=ram, endable=endable))
                 group["ram"] += ram
                 if cpu is not None:
                     group["cpu"] = (group["cpu"] or 0) + cpu
@@ -57,3 +69,32 @@ class Processes:
             self.total, self.idle = total, idle
             self.previous, self.sampled = current, now
             return self.cached
+
+    def end(self, group, targets):
+        keys = set()
+        for target in targets:
+            pid, start = map(int, target.split(":"))
+            if not 1 < pid < 2**31 or start < 0:
+                raise ValueError
+            keys.add((pid, start))
+        if not keys or not group:
+            raise ValueError
+        sent = 0
+        for pid, start in keys:
+            path = Path("/proc") / str(pid)
+            try:
+                # Pin the process before validating so PID reuse cannot redirect the signal.
+                fd = os.pidfd_open(pid)
+                try:
+                    row = (path / "stat").read_bytes().decode(errors="replace")
+                    name, _, tail = row.rpartition(")")
+                    fields = tail.split()
+                    if (int(fields[19]) == start and can_end(path, fields[0])
+                            and executable_name(path, name.partition("(")[2]) == group):
+                        signal.pidfd_send_signal(fd, signal.SIGTERM)
+                        sent += 1
+                finally:
+                    os.close(fd)
+            except (OSError, AttributeError):
+                continue
+        return {"sent": sent, "skipped": len(keys) - sent}

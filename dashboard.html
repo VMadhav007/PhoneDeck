@@ -19,7 +19,14 @@ main::-webkit-scrollbar { display:none }
 .page { flex:0 0 100%; min-width:0; overflow-y:auto; scroll-snap-align:start; scroll-snap-stop:always; padding:clamp(.8rem,3vw,2rem) }
 h1 { margin:0 0 .8rem; font-size:clamp(1.35rem,4vw,2rem) }
 form,.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem }
-form button { min-height:4.5rem; text-align:left; padding:1rem; font-weight:600 }
+#shortcuts { padding:clamp(.6rem,2.8vw,1.6rem) }
+.dock { padding:.8rem; border:1px solid #34343b; border-radius:1.1rem; background:linear-gradient(145deg,#141619,#201b24) }
+.dock h1 { font-size:.73rem; letter-spacing:.13em; text-transform:uppercase; color:#9baac0 }
+.dock form { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem }
+.dock button { min-width:0; min-height:4.3rem; padding:.45rem; display:grid; place-content:center; gap:.3rem; border-radius:.65rem; border-color:#39393e; background:#212125; line-height:1.2 }
+.dock button:active { background:#36303b }
+.dock small { font-size:.68rem; color:#a0a1a7 }
+#notice:empty { display:none }
 .music,article { border:1px solid #353340; border-radius:1rem; padding:1rem; background:#201b25 }
 .music { max-width:40rem; margin:auto }
 .music h2, article h2 { margin:0; font-size:.75rem; letter-spacing:.1em; text-transform:uppercase }
@@ -62,12 +69,61 @@ table { width:100%; border-collapse:collapse; font-size:.85rem }
 td,th { padding:.4rem .2rem; border-bottom:1px solid #39343e; text-align:left; overflow-wrap:anywhere }
 nav { padding-inline:.25rem }
 nav button { min-width:0; padding-inline:.25rem }
+.end-task { color:#ffacb6; background:#3a1c24; border-color:#65313e }
+.dialog-head { flex-wrap:wrap }
+.dialog-head h2 { flex:1 }
+#clock { display:grid; place-items:center; container-type:size; background:#090a0c }
+.clock-frame { display:flex; gap:1%; width:min(100%,260cqh,48rem); aspect-ratio:2.76;
+  padding:2.8% 0 0; border-radius:4% / 7%; background:black; overflow:hidden; container-type:inline-size }
+.clock-panel { flex:1; min-width:0; position:relative; overflow:hidden; border-radius:3%; background:#111; color:#bbb; perspective:80cqw }
+.clock-panel::after { content:""; position:absolute; inset:50% 0 auto; height:max(1px,.45cqw); background:#080808; z-index:2 }
+.clock-face { position:absolute; inset:0; display:grid; place-items:center; background:#111;
+  font:900 27cqw/1 "Roboto Condensed","Arial Narrow",Roboto,Arial,sans-serif; font-variant-numeric:tabular-nums }
+.clock-face span { transform:scaleX(.76); letter-spacing:-.045em; padding-right:.045em }
+.clock-period { position:absolute; z-index:3; bottom:12%; left:6%; font:bold 3cqw/1 Roboto,Arial,sans-serif; color:#bbb }
+.clock-flip { position:absolute; inset:0; perspective:80cqw; pointer-events:none }
+.clock-flip .clock-face { backface-visibility:hidden; transform-origin:center }
+.clock-rest,.clock-bottom { clip-path:inset(50% 0 0) }
+.clock-top { clip-path:inset(0 0 50%); animation:fold-top 190ms cubic-bezier(.42,0,.85,.55) both }
+.clock-bottom { animation:fold-bottom 260ms 190ms cubic-bezier(.15,.6,.24,1) both }
+@keyframes fold-top {
+  from { transform:rotateX(0); filter:brightness(1) }
+  to { transform:rotateX(-90deg); filter:brightness(.48) }
+}
+@keyframes fold-bottom {
+  from { transform:rotateX(90deg); filter:brightness(.62) }
+  to { transform:rotateX(0); filter:brightness(1) }
+}
+@media(max-width:420px) { nav button { font-size:.82rem } }
+#clock { position:relative; grid-template-rows:minmax(0,1fr) auto; gap:.45rem }
+#clock:fullscreen { height:100%; width:100%; padding:1rem }
+.clock-frame { width:min(100%,210cqh,65rem); color:var(--ink,#bbb); filter:brightness(var(--brightness,1)) }
+.clock-frame.short { aspect-ratio:1.84; width:min(100%,145cqh,54rem) }
+.clock-frame.short .clock-face { font-size:40cqw }
+.clock-frame.short .clock-panel:last-child { display:none }
+.clock-panel,.clock-period { color:inherit }
+.clock-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem; align-items:center }
+.clock-tools button,#clock-options button { min-height:40px; font-size:.85rem }
+#clock-options { width:min(27rem,92vw); background:#17171c }
+#clock-options h2 { margin:0; font-size:1.1rem }
+#clock-options section { margin-top:.9rem }
+#clock-options label { display:inline-flex; align-items:center; gap:.35rem; margin:.25rem }
+#clock-options input { max-width:100%; accent-color:#d1b7e2 }
+#clock-options [type=number] { width:5rem }
+#clock-options button[aria-pressed=true] { outline:2px solid white; outline-offset:-3px }
+#palette { display:grid; grid-template-columns:repeat(6,1fr); gap:.25rem }
+#palette button { border:0; background:transparent; padding:0 }
+#palette button::before { content:""; display:block; width:1.3rem; height:1.3rem; border-radius:50%; margin:auto; background:linear-gradient(90deg,#fff 50%,var(--swatch) 50%) }
+#clock.clean .clock-tools { display:none }
+#clock.clean .clock-frame { cursor:pointer }
+#clock-message:empty { display:none }
+#clock-message { margin:.25rem; text-align:center }
 </style></head><body>
 <header>PhoneDeck</header>
 <main id="deck">
-<section class="page" id="shortcuts"><h1>Shortcuts</h1>
+<section class="page" id="shortcuts"><div class="dock"><h1>App Dock</h1>
 <form method="post" action="/launch"><input type="hidden" name="token" value="$token">$buttons</form>
-<p id="notice" role="status">$notice</p></section>
+<p id="notice" role="status">$notice</p></div></section>
 <section class="page" id="music"><h1>Music</h1>$music</section>
 <section class="page" id="metrics"><h1>PC metrics</h1>
 <div class="grid"></div><p role="status" id="metrics-status"></p></section>
@@ -75,12 +131,28 @@ nav button { min-width:0; padding-inline:.25rem }
 <p id="proc-summary">Reading processes…</p></div><div id="sort" role="group" aria-label="Sort processes">
 <button data-sort="cpu" aria-pressed="true">CPU</button><button data-sort="ram" aria-pressed="false">RAM</button>
 </div></div><div id="proc-list"></div></section>
+<section class="page" id="clock" aria-label="Clock">
+<time class="clock-frame" id="clock-time">
+<span class="clock-panel" aria-hidden="true"><span class="clock-face"><span></span></span><span class="clock-period"></span></span>
+<span class="clock-panel" aria-hidden="true"><span class="clock-face"><span></span></span></span>
+<span class="clock-panel" aria-hidden="true"><span class="clock-face"><span></span></span></span>
+</time><div><div class="clock-tools"><button id="clock-settings">Clock controls</button><button id="clock-full">Fullscreen</button><button id="clock-music">Music</button><button id="clock-hide">Hide controls</button></div><p id="clock-message" role="status"></p></div>
+<dialog id="clock-options" aria-labelledby="options-title"><div class="dialog-head"><h2 id="options-title">Clock controls</h2><button id="options-close">Close</button></div>
+<section aria-label="Display"><label><input id="clock-24" type="checkbox">24-hour time</label>
+<label><input id="clock-seconds" type="checkbox">Seconds</label>
+<label>Brightness <input id="clock-light" type="range" min="25" max="100"></label>
+<label>Alert volume <input id="clock-volume" type="range" min="0" max="100"></label></section>
+<section><h3>Themes</h3><div id="palette"></div></section>
+<section><label>Alarm <input id="alarm-time" type="time" required></label><button id="alarm-set">Set alarm</button> <output id="alarm-state"></output></section>
+<section><label>Timer (min) <input id="timer-min" type="number" min="0.1" max="1440" step="any" value="5" required></label><button id="timer-set">Start timer</button> <output id="timer-state"></output></section>
+<section><h3>Stopwatch</h3><output id="watch-state">0:00</output> <button id="watch-toggle">Start</button> <button id="watch-reset">Reset</button></section>
+<small>Tap the clock face to restore hidden controls. Keep PhoneDeck open for alarms and timers. Your browser may delay alerts while the phone is asleep.</small></dialog></section>
 </main>
 <dialog id="proc-detail" aria-labelledby="detail-title"><div class="dialog-head"><h2 id="detail-title"></h2>
-<button id="close-detail">Close</button></div><p id="detail-count"></p><table><thead>
-<tr><th>PID</th><th>Process</th><th>CPU</th><th>RAM</th></tr></thead><tbody></tbody></table></dialog>
-<nav aria-label="Pages"><button aria-controls="shortcuts" aria-current="page">Shortcuts</button>
-<button aria-controls="music">Music</button><button aria-controls="metrics">Metrics</button><button aria-controls="processes">Processes</button></nav>
+<button class="end-task" id="end-group">End all</button><button id="close-detail">Close</button></div><p id="detail-count"></p><p role="status" id="end-status"></p><table><thead>
+<tr><th>PID</th><th>Process</th><th>CPU</th><th>RAM</th><th>Action</th></tr></thead><tbody></tbody></table></dialog>
+<nav aria-label="Pages"><button aria-controls="shortcuts" aria-current="page">Dock</button>
+<button aria-controls="music">Music</button><button aria-controls="metrics">Metrics</button><button aria-controls="processes">Processes</button><button aria-controls="clock">Clock</button></nav>
 <script>
 const deck = document.getElementById('deck');
 const tabs = [...document.querySelectorAll('nav button')];
@@ -92,6 +164,184 @@ deck.addEventListener('scroll', () => tabs.forEach((tab,i) => {
   if (i === pageIndex()) tab.setAttribute('aria-current','page');
   else tab.removeAttribute('aria-current');
 }), {passive:true});
+
+const clockTime = document.getElementById('clock-time');
+const clockPanels = clockTime.querySelectorAll('.clock-panel');
+const byId = id => document.getElementById(id);
+const options = byId('clock-options');
+const palette = {Silver:'#bbb', Mint:'#b7f2ca', Lavender:'#c8ceff', Coral:'#ffa6aa', Apricot:'#ffca80', Sky:'#c6e2ff', Gold:'#ffe169', Lilac:'#e8cffa', Seafoam:'#bffbe9', Teal:'#7acacd', Rose:'#eaa0bb', Sand:'#c4b891'};
+let prefs = {theme:'Silver', military:false, seconds:true, light:100, volume:35};
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('clockPreferences'))); } catch {}
+function saveClock() {
+  try { localStorage.setItem('clockPreferences',JSON.stringify(prefs)); } catch {}
+  applyClock();
+}
+function applyClock() {
+  clockTime.style.setProperty('--ink',palette[prefs.theme] || palette.Silver);
+  clockTime.style.setProperty('--brightness', prefs.light/100);
+  clockTime.classList.toggle('short',!prefs.seconds);
+  for (const swatch of byId('palette').children) swatch.setAttribute('aria-pressed',swatch.title === prefs.theme);
+  updateClock();
+}
+for (const [name,color] of Object.entries(palette)) {
+  const button = document.createElement('button');
+  button.title = name;
+  button.setAttribute('aria-label',name);
+  button.style.setProperty('--swatch',color);
+  button.onclick = () => { prefs.theme = name; saveClock(); };
+  byId('palette').append(button);
+}
+let audioContext;
+async function enableAudio() {
+  try {
+    audioContext ||= new AudioContext();
+    await audioContext.resume();
+  } catch { byId('clock-message').textContent = 'Sound unavailable in this browser.'; }
+}
+function tone(freq, duration, delay=0) {
+  if (audioContext?.state !== 'running' || !prefs.volume) return;
+  const osc = audioContext.createOscillator(), gain = audioContext.createGain();
+  const start = audioContext.currentTime + delay;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(prefs.volume/500,start);
+  gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  osc.connect(gain).connect(audioContext.destination);
+  osc.start(start);
+  osc.stop(start+duration);
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+}
+for (const [key,id] of [['military','clock-24'],['seconds','clock-seconds'],['light','clock-light'],['volume','clock-volume']]) {
+  const input = byId(id);
+  const toggle = input.type === 'checkbox';
+  if (toggle) input.checked = prefs[key]; else input.value = prefs[key];
+  input.oninput = () => {
+    prefs[key] = toggle ? input.checked : Number(input.value);
+    saveClock();
+  };
+}
+byId('clock-settings').onclick = () => options.showModal();
+byId('options-close').onclick = () => options.close();
+function restoreControls() {
+  byId('clock').classList.remove('clean');
+  clockTime.removeAttribute('role');
+  clockTime.removeAttribute('tabindex');
+}
+byId('clock-hide').onclick = () => {
+  byId('clock').classList.add('clean');
+  clockTime.setAttribute('role','button');
+  clockTime.tabIndex = 0;
+  clockTime.focus();
+};
+clockTime.onclick = restoreControls;
+clockTime.onkeydown = e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); restoreControls(); byId('clock-hide').focus(); }
+};
+const full = byId('clock-full');
+full.disabled = !document.fullscreenEnabled;
+full.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await byId('clock').requestFullscreen();
+  } catch { byId('clock-message').textContent = 'Fullscreen unavailable.'; }
+};
+document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; });
+byId('clock-music').onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  document.querySelector('[aria-controls="music"]').click();
+};
+const deadlines = {alarm:0,timer:0};
+byId('alarm-set').onclick = () => {
+  if (deadlines.alarm) deadlines.alarm = 0;
+  else {
+    const input = byId('alarm-time');
+    if (!input.reportValidity()) return;
+    const [h,m] = input.value.split(':').map(Number);
+    const next = new Date();
+    next.setHours(h,m,0,0);
+    if (next.getTime() <= Date.now()) next.setDate(next.getDate()+1);
+    deadlines.alarm = next.getTime();
+    enableAudio();
+  }
+  updateClock();
+};
+byId('timer-set').onclick = () => {
+  if (deadlines.timer) deadlines.timer = 0;
+  else {
+    const input = byId('timer-min');
+    if (!input.reportValidity()) return;
+    deadlines.timer = Date.now()+Number(input.value)*60000;
+    enableAudio();
+  }
+  updateClock();
+};
+let watchStart = null, watchElapsed = 0;
+byId('watch-toggle').onclick = () => {
+  if (watchStart === null) watchStart = performance.now();
+  else { watchElapsed += performance.now()-watchStart; watchStart = null; }
+  updateClock();
+};
+byId('watch-reset').onclick = () => { watchStart = null; watchElapsed = 0; updateClock(); };
+const elapsedText = seconds => Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+function updateTools(now) {
+  const due = [];
+  for (const key of ['alarm','timer']) {
+    if (deadlines[key] && now >= deadlines[key]) {
+      deadlines[key] = 0;
+      due.push(key === 'alarm' ? 'Alarm' : 'Timer finished');
+    }
+  }
+  if (due.length) {
+    byId('clock-message').textContent = due.join(' · ');
+    for (const delay of [0,.35,.7]) tone(880,.28,delay);
+    if (options.open) options.close();
+  }
+  byId('alarm-set').textContent = deadlines.alarm ? 'Cancel alarm' : 'Set alarm';
+  byId('alarm-state').textContent = deadlines.alarm ? new Date(deadlines.alarm).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+  byId('timer-set').textContent = deadlines.timer ? 'Cancel timer' : 'Start timer';
+  byId('timer-state').textContent = deadlines.timer ? elapsedText(Math.ceil((deadlines.timer-now)/1000)) : '';
+  byId('watch-toggle').textContent = watchStart === null ? 'Start' : 'Pause';
+  byId('watch-state').textContent = elapsedText(Math.floor((watchElapsed+(watchStart === null ? 0 : performance.now()-watchStart))/1000));
+}
+let clockTimer;
+function updateClock(now = new Date()) {
+  clearTimeout(clockTimer);
+  const hour = now.getHours();
+  const hours = prefs.military ? String(hour).padStart(2,'0') : String(hour % 12 || 12);
+  const minutes = String(now.getMinutes()).padStart(2,'0');
+  const seconds = String(now.getSeconds()).padStart(2,'0');
+  const period = prefs.military ? '' : hour < 12 ? 'AM' : 'PM';
+  clockTime.dateTime = String(hour).padStart(2,'0')+':'+minutes+':'+seconds;
+  clockTime.setAttribute('aria-label', (hours+':'+minutes+(prefs.seconds ? ':'+seconds : '')+' '+period).trim());
+  clockTime.querySelector('.clock-period').textContent = period;
+  updateTools(now.getTime());
+  // Fullscreen moves the clock out of the scrolling deck's layout.
+  const clockVisible = document.fullscreenElement === byId('clock') || pageIndex() === 4;
+  [hours, minutes, seconds].forEach((value,index) => {
+    const panel = clockPanels[index];
+    const face = panel.firstElementChild;
+    if (face.textContent === value) return;
+    const previous = face.textContent;
+    panel.querySelector('.clock-flip')?.remove();
+    face.firstElementChild.textContent = value;
+    if (!previous || document.hidden || !clockVisible || (index === 2 && !prefs.seconds) ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    // The outgoing lower half stays in place until the incoming flap covers it.
+    const flip = document.createElement('span');
+    flip.className = 'clock-flip';
+    for (const [layer, digit] of [['clock-rest',previous], ['clock-top',previous], ['clock-bottom',value]]) {
+      const half = face.cloneNode(true);
+      half.classList.add(layer);
+      half.firstElementChild.textContent = digit;
+      flip.append(half);
+    }
+    flip.lastElementChild.addEventListener('animationend', () => flip.remove(), {once:true});
+    panel.append(flip);
+  });
+  if (!document.hidden || deadlines.alarm || deadlines.timer) clockTimer = setTimeout(updateClock, 1000 - (now.getTime() % 1000));
+}
+document.addEventListener('visibilitychange', () => updateClock());
+applyClock();
 
 const cards = {};
 for (const [name, accent] of [['CPU','#32dccc'],['GPU','#a7db4b'],['RAM','#b6a0ff'],['Network','#ffc453']]) {
@@ -143,9 +393,38 @@ const detail = document.getElementById('proc-detail');
 let snapshot, sortBy = 'cpu', selected;
 const pct = n => n == null ? '—' : n.toFixed(1)+'%';
 const memory = n => n >= 1e9 ? units(n,' GB',1e9,1) : units(n,' MB',1e6,n < 1e7 ? 1 : 0);
+let ending = false;
+const endGroup = document.getElementById('end-group');
+async function endTasks(rows, all) {
+  if (ending || !rows.length) return;
+  const label = all ? rows.length+' eligible processes in '+selected : rows[0].name+' (PID '+rows[0].pid+')';
+  if (!window.confirm('End '+label+'? Unsaved work may be lost.')) return;
+  ending = true;
+  renderDetail();
+  const status = document.getElementById('end-status');
+  status.textContent = 'Sending end request…';
+  try {
+    const body = new URLSearchParams({group:selected, token:document.querySelector('[name=token]').value});
+    for (const row of rows) body.append('target',row.pid+':'+row.start);
+    const response = await fetch('/processes/end',{method:'POST',body});
+    if (!response.ok) throw Error();
+    const result = await response.json();
+    status.textContent = 'End request sent to '+result.sent+' process(es).'+
+      (result.skipped ? ' Skipped '+result.skipped+' that exited, changed, or were unavailable.' : '');
+  } catch {
+    status.textContent = 'Could not confirm the end request. Check the process list.';
+  } finally {
+    ending = false;
+    renderDetail();
+  }
+}
 function renderDetail() {
   const group = snapshot.groups.find(g => g.name === selected);
   const rows = (group ? group.members.slice() : []).sort((a,b) => b[sortBy]-a[sortBy] || a.pid-b.pid);
+  const eligible = rows.filter(row => row.endable);
+  endGroup.textContent = 'End all '+eligible.length;
+  endGroup.disabled = ending || !eligible.length;
+  endGroup.onclick = () => endTasks(eligible,true);
   document.getElementById('detail-title').textContent = selected;
   document.getElementById('detail-count').textContent = group ?
     rows.length+' processes · '+pct(group.cpu)+' CPU · '+memory(group.ram)+' resident memory' : 'Process group exited';
@@ -158,6 +437,14 @@ function renderDetail() {
       td.textContent = value;
       tr.append(td);
     }
+    const action = tr.insertCell();
+    const button = document.createElement('button');
+    button.className = 'end-task';
+    button.textContent = 'End';
+    button.disabled = ending || !row.endable;
+    button.setAttribute('aria-label','End '+row.name+' PID '+row.pid);
+    button.onclick = () => endTasks([row],false);
+    action.append(button);
     fragment.append(tr);
   }
   body.replaceChildren(fragment);
@@ -199,6 +486,8 @@ document.getElementById('sort').addEventListener('click',e => {
 procList.addEventListener('click',e => {
   const row = e.target.closest('button');
   if (!row) return;
+  if (ending) return;
+  document.getElementById('end-status').textContent = '';
   selected = row.dataset.name;
   renderDetail();
   detail.showModal();
