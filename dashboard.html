@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhoneDeck</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; font:16px "Inter",system-ui,sans-serif; background:#0a0c10; color:#eef1f5 }
+body { margin:0 auto; max-width:60rem; height:100vh; height:100dvh; display:flex; flex-direction:column }
+header, nav { padding:.55rem 1rem; background:#14171d }
+header { color:#c6d2d7; font-weight:650; letter-spacing:.03em; border-bottom:1px solid #30343c }
+nav { display:flex; justify-content:center; gap:.25rem; padding-bottom:max(.5rem,env(safe-area-inset-bottom)) }
+button { border:1px solid #373c45; border-radius:.8rem; background:#1e242b; color:inherit; font:inherit; cursor:pointer; min-height:44px; padding:.5rem .75rem }
+button:disabled { opacity:.45 }
+button:focus-visible,input:focus-visible { outline:2px solid #66dfdf }
+nav button { flex:1; max-width:12rem; border:0; background:transparent; color:#afb6c3 }
+nav button[aria-current=page] { color:white; background:#313840 }
+main { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; flex:1; min-height:0 }
+main::-webkit-scrollbar { display:none }
+.page { flex:0 0 100%; min-width:0; overflow-y:auto; scroll-snap-align:start; scroll-snap-stop:always; padding:clamp(.8rem,3vw,2rem) }
+h1 { margin:0 0 .8rem; font-size:clamp(1.35rem,4vw,2rem) }
+form,.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem }
+form button { min-height:4.5rem; text-align:left; padding:1rem; font-weight:600 }
+.music,article { border:1px solid #353340; border-radius:1rem; padding:1rem; background:#201b25 }
+.music { max-width:40rem; margin:auto }
+.music h2, article h2 { margin:0; font-size:.75rem; letter-spacing:.1em; text-transform:uppercase }
+.music h2 { color:#e298f3 }
+#title { margin:.4rem 0; font-size:1.45rem; overflow-wrap:anywhere }
+#artist,small { color:#abb2bf }
+#art { float:right; width:4rem; height:4rem; object-fit:cover; border-radius:.6rem }
+.music input { width:100%; accent-color:#dfcbe7; touch-action:pan-y }
+#position { clear:both; display:block; margin-top:.75rem }
+.transport { display:flex; justify-content:center; gap:.5rem; margin:.6rem 0 }
+#toggle { background:#eff2f5; color:#161922 }
+article { position:relative; overflow:hidden; background:#15171d; min-height:8.2rem; padding:.85rem; font-variant-numeric:tabular-nums }
+article h2 { color:var(--accent) }
+article strong { display:block; margin:.2rem 0; font-size:clamp(1.4rem,4vw,2rem); line-height:1.15 }
+article small { display:block; padding-bottom:1.5rem }
+svg { position:absolute; bottom:0; left:0; width:100%; height:1.6rem; color:var(--accent) }
+@media (min-width:650px) { .grid { grid-template-columns:repeat(4,minmax(0,1fr)) } }
+#processes { container-type:inline-size }
+.proc-head,.proc-row,.dialog-head { display:flex; align-items:center; gap:.6rem }
+.proc-head { flex-wrap:wrap; justify-content:space-between; margin-bottom:.8rem }
+.proc-head h1,.dialog-head h2 { margin:0 }
+#proc-summary { margin:.2rem 0; color:#adb4c2; font-size:.85rem }
+#sort { display:flex; padding:3px; border-radius:.8rem; background:#191820 }
+#sort button { min-width:3rem; border:0; background:transparent }
+#sort [aria-pressed=true] { background:#423545 }
+#proc-list { display:grid; gap:.4rem; grid-template-columns:minmax(0,1fr) }
+@container (min-width:570px) { #proc-list { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+.proc-row { min-width:0; width:100%; text-align:left; background:#19171e; padding:.5rem .65rem }
+.initial { width:1.8rem; line-height:1.8rem; text-align:center; border-radius:.45rem; color:#16121a; font-weight:bold }
+.proc-info { min-width:0; flex:1 }
+.proc-label { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.bar { display:block; height:3px; margin-top:.35rem; border-radius:2px; background:#343039 }
+.bar i { display:block; background:#f578be; height:100%; border-radius:inherit }
+.usage { text-align:right; font-variant-numeric:tabular-nums; font-size:.87rem }
+.usage small { display:block }
+dialog { color:inherit; background:#1d1a22; border:1px solid #49434d; border-radius:1rem; width:min(32rem,94vw); max-height:80vh; overflow:auto }
+dialog::backdrop { background:#000a }
+.dialog-head { justify-content:space-between; overflow-wrap:anywhere }
+table { width:100%; border-collapse:collapse; font-size:.85rem }
+td,th { padding:.4rem .2rem; border-bottom:1px solid #39343e; text-align:left; overflow-wrap:anywhere }
+nav { padding-inline:.25rem }
+nav button { min-width:0; padding-inline:.25rem }
+</style></head><body>
+<header>PhoneDeck</header>
+<main id="deck">
+<section class="page" id="shortcuts"><h1>Shortcuts</h1>
+<form method="post" action="/launch"><input type="hidden" name="token" value="$token">$buttons</form>
+<p id="notice" role="status">$notice</p></section>
+<section class="page" id="music"><h1>Music</h1>$music</section>
+<section class="page" id="metrics"><h1>PC metrics</h1>
+<div class="grid"></div><p role="status" id="metrics-status"></p></section>
+<section class="page" id="processes"><div class="proc-head"><div><h1>Processes</h1>
+<p id="proc-summary">Reading processes…</p></div><div id="sort" role="group" aria-label="Sort processes">
+<button data-sort="cpu" aria-pressed="true">CPU</button><button data-sort="ram" aria-pressed="false">RAM</button>
+</div></div><div id="proc-list"></div></section>
+</main>
+<dialog id="proc-detail" aria-labelledby="detail-title"><div class="dialog-head"><h2 id="detail-title"></h2>
+<button id="close-detail">Close</button></div><p id="detail-count"></p><table><thead>
+<tr><th>PID</th><th>Process</th><th>CPU</th><th>RAM</th></tr></thead><tbody></tbody></table></dialog>
+<nav aria-label="Pages"><button aria-controls="shortcuts" aria-current="page">Shortcuts</button>
+<button aria-controls="music">Music</button><button aria-controls="metrics">Metrics</button><button aria-controls="processes">Processes</button></nav>
+<script>
+const deck = document.getElementById('deck');
+const tabs = [...document.querySelectorAll('nav button')];
+const pageIndex = () => Math.round(deck.scrollLeft / deck.clientWidth);
+tabs.forEach((tab, i) => tab.onclick = () => deck.scrollTo({
+  left:i * deck.clientWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+}));
+deck.addEventListener('scroll', () => tabs.forEach((tab,i) => {
+  if (i === pageIndex()) tab.setAttribute('aria-current','page');
+  else tab.removeAttribute('aria-current');
+}), {passive:true});
+
+const cards = {};
+for (const [name, accent] of [['CPU','#32dccc'],['GPU','#a7db4b'],['RAM','#b6a0ff'],['Network','#ffc453']]) {
+  const card = document.createElement('article');
+  card.style.setProperty('--accent',accent);
+  card.innerHTML = '<h2></h2><strong>—</strong><small></small><svg viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';
+  card.querySelector('h2').textContent = name;
+  document.querySelector('.grid').append(card);
+  cards[name] = {card, history:[]};
+}
+const units = (n,suffix,scale=1,places=0) => Number.isFinite(n) ? (n/scale).toFixed(places)+suffix : '';
+const rate = n => n >= 1e6 ? units(n,' MB/s',1e6,1) : units(n,' kB/s',1000,1);
+function show(name, value, details, sample, fixedMax) {
+  const {card, history} = cards[name];
+  card.querySelector('strong').textContent = value || '—';
+  card.querySelector('small').textContent = details.filter(Boolean).join(' · ') || (value ? '' : 'Awaiting reading');
+  if (!Number.isFinite(sample)) history.length = 0;
+  else history.push(sample);
+  if (history.length > 40) history.shift();
+  const max = fixedMax || Math.max(1,...history);
+  card.querySelector('polyline').setAttribute('points',history.map((v,i) =>
+    ((40-history.length+i)*120/39)+','+(23-22*Math.min(v/max,1))).join(' '));
+}
+async function pollMetrics() {
+  if (pageIndex() === 2 && !document.hidden) {
+    let m = {};
+    try {
+      const r = await fetch('/metrics');
+      if (!r.ok) throw Error();
+      m = await r.json();
+      document.getElementById('metrics-status').textContent = '';
+    } catch {
+      document.getElementById('metrics-status').textContent = 'PC connection unavailable';
+    }
+    show('CPU',units(m.cpu,'%'),[units(m.cpuTemp,'°C',1000),units(m.cpuWatts,' W',1,1)],m.cpu,100);
+    show('GPU',units(m.gpu,'%'),[m.gpuAwake ? 'Awake' : '',units(m.gpuMHz,' MHz'),
+      units(m.gpuTemp,'°C',1000),units(m.gpuWatts,' W',1,1)],m.gpu,100);
+    const percent = m.memoryUsed/m.memoryTotal*100;
+    show('RAM',units(m.memoryUsed,' GB',1e9,1),[units(percent,'%'),units(m.memoryTotal,' GB total',1e9,1)],percent,100);
+    show('Network',rate(m.download),[Number.isFinite(m.upload) ? '↑ '+rate(m.upload) : '', '↓ Download'],m.download);
+  }
+  setTimeout(pollMetrics,1000);
+}
+pollMetrics();
+
+const procList = document.getElementById('proc-list');
+const procSummary = document.getElementById('proc-summary');
+const detail = document.getElementById('proc-detail');
+let snapshot, sortBy = 'cpu', selected;
+const pct = n => n == null ? '—' : n.toFixed(1)+'%';
+const memory = n => n >= 1e9 ? units(n,' GB',1e9,1) : units(n,' MB',1e6,n < 1e7 ? 1 : 0);
+function renderDetail() {
+  const group = snapshot.groups.find(g => g.name === selected);
+  const rows = (group ? group.members.slice() : []).sort((a,b) => b[sortBy]-a[sortBy] || a.pid-b.pid);
+  document.getElementById('detail-title').textContent = selected;
+  document.getElementById('detail-count').textContent = group ?
+    rows.length+' processes · '+pct(group.cpu)+' CPU · '+memory(group.ram)+' resident memory' : 'Process group exited';
+  const body = detail.querySelector('tbody');
+  const fragment = document.createDocumentFragment();
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    for (const value of [row.pid,row.name,pct(row.cpu),memory(row.ram)]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  body.replaceChildren(fragment);
+}
+function renderProcesses() {
+  if (!snapshot) return;
+  procSummary.textContent = 'Total CPU '+pct(snapshot.cpu)+' · '+snapshot.count+' processes · '+snapshot.groups.length+' groups';
+  const groups = snapshot.groups.slice().sort((a,b) =>
+    (b[sortBy] ?? -1)-(a[sortBy] ?? -1) || a.name.localeCompare(b.name));
+  const peak = groups.length && groups[0][sortBy] || 1;
+  const existing = new Map(Array.from(procList.children, r => [r.dataset.name,r]));
+  groups.forEach((group,index) => {
+    let row = existing.get(group.name);
+    if (!row) {
+      row = document.createElement('button');
+      row.className = 'proc-row';
+      row.dataset.name = group.name;
+      row.innerHTML = '<span class="initial" aria-hidden="true"></span><span class="proc-info"><span class="proc-label"></span><span class="bar"><i></i></span></span><span class="usage"><b></b><small></small></span>';
+      const initial = row.querySelector('.initial');
+      initial.textContent = group.name.charAt(0).toUpperCase();
+      initial.style.backgroundColor = 'hsl('+Array.from(group.name).reduce((v,c) => (v*31+c.charCodeAt(0))%360,0)+' 65% 71%)';
+    }
+    existing.delete(group.name);
+    row.querySelector('.proc-label').textContent = group.name+(group.members.length > 1 ? ' ×'+group.members.length : '');
+    row.querySelector('b').textContent = sortBy === 'cpu' ? pct(group.cpu) : memory(group.ram);
+    row.querySelector('small').textContent = sortBy === 'cpu' ? memory(group.ram) : pct(group.cpu);
+    row.querySelector('i').style.width = (100*group[sortBy]/peak)+'%';
+    if (procList.children[index] !== row) procList.insertBefore(row, procList.children[index] || null);
+  });
+  for (const row of existing.values()) row.remove();
+  if (detail.open) renderDetail();
+}
+document.getElementById('sort').addEventListener('click',e => {
+  if (!e.target.dataset.sort) return;
+  sortBy = e.target.dataset.sort;
+  document.querySelectorAll('[data-sort]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.sort === sortBy)));
+  renderProcesses();
+});
+procList.addEventListener('click',e => {
+  const row = e.target.closest('button');
+  if (!row) return;
+  selected = row.dataset.name;
+  renderDetail();
+  detail.showModal();
+});
+document.getElementById('close-detail').onclick = () => detail.close();
+async function pollProcesses() {
+  if (pageIndex() === 3 && !document.hidden) {
+    try {
+      const response = await fetch('/processes');
+      if (!response.ok) throw Error();
+      snapshot = await response.json();
+      renderProcesses();
+    } catch {
+      procSummary.textContent = 'Process readings unavailable';
+    }
+  }
+  setTimeout(pollProcesses,1500);
+}
+pollProcesses();
+</script></body></html>

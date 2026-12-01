@@ -2,12 +2,15 @@ import argparse
 import html
 import json
 
+from pc_processes import Processes
+import pc_metrics
 import desktop_media
 import secrets
 import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from string import Template
 from urllib.parse import parse_qs
 
 # Each entry is a button label followed by the desktop command and its arguments.
@@ -35,28 +38,8 @@ else:
         if shutil.which(command):
             apps[label] = [command]
 
+dashboard = Template(Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8"))
 token = secrets.token_hex(32)
-style = """
-body { background: #14201c; color: #f3f7ef; font: 18px sans-serif;
-       max-width: 42rem; margin: auto; padding: 1.5rem; }
-header { color: #a7dbaf; font-weight: bold; }
-button { width: 46%; min-height: 6rem; margin: 1%; padding: .8rem;
-         background: #253c32; color: inherit; border: 1px solid #587361;
-         border-radius: .8rem; font: inherit; font-weight: bold; }
-button:active { background: #42634e; }
-button:disabled { opacity: .45; }
-button:focus-visible, input:focus-visible { outline: 3px solid #a7dbaf; }
-.music { margin-top: 2rem; background: #212623; border-radius: 1rem; padding: 1.25rem; }
-.music h2 { font-size: .85rem; color: #a7dbaf; margin: 0; }
-#title { font-size: 1.45rem; margin: .5rem 0; overflow-wrap: anywhere; }
-#artist { color: #c1cbc3; }
-#art { width: 4rem; height: 4rem; object-fit: cover; float: right; border-radius: .5rem; }
-.music input { width: 100%; accent-color: #a7dbaf; }
-.music button { width: auto; min-height: 3rem; }
-.transport { display: flex; flex-wrap: wrap; justify-content: center; }
-#time { display: block; font-variant-numeric: tabular-nums; }
-"""
-
 music_player = r"""
 <section class="music" aria-label="PC media player">
 <img id="art" hidden alt="" referrerpolicy="no-referrer">
@@ -147,7 +130,8 @@ music_player = r"""
     };
   }
   async function poll() {
-    await refresh();
+    if (!document.hidden && document.querySelector("#music").getBoundingClientRect().left < innerWidth / 2
+        && document.querySelector("#music").getBoundingClientRect().right > innerWidth / 2) await refresh();
     setTimeout(poll, 1500);
   }
   poll();
@@ -186,6 +170,14 @@ class Panel(BaseHTTPRequestHandler):
         return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
     def do_GET(self):
+        if self.valid_host() and self.path == "/processes":
+            try:
+                data = self.server.processes.sample()
+            except OSError:
+                return self.respond(503, "Process readings unavailable")
+            return self.respond(200, json.dumps(data), "application/json")
+        if self.valid_host() and self.path == "/metrics":
+            return self.respond(200, json.dumps(self.server.metrics.sample()), "application/json")
         if self.valid_host() and self.path == "/media":
             try:
                 return self.respond(200, json.dumps(desktop_media.state()), "application/json")
@@ -198,15 +190,9 @@ class Panel(BaseHTTPRequestHandler):
             f'{html.escape(label)}</button>'
             for label in apps
         )
-        self.respond(200, f"""<!doctype html>
-<html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PhoneDeck · Shortcuts &amp; Music</title><style>{style}</style>
-<header>PhoneDeck</header><h1>Shortcuts</h1>
-<form method="post" action="/launch">
-<input type="hidden" name="token" value="{token}">{buttons}
-</form><p id="notice" role="status">{html.escape(self.server.notice)}</p>
-{music_player}</html>""")
+        page = dashboard.substitute(buttons=buttons, token=token, music=music_player,
+                                    notice=html.escape(self.server.notice))
+        self.respond(200, page)
 
     def do_POST(self):
         if not self.valid_host() or self.path not in ("/launch", "/media"):
@@ -248,6 +234,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server:
+        server.processes = Processes()
+        server.metrics = pc_metrics.Metrics()
         server.notice = ""
         port = server.server_port
         url = f"http://127.0.0.1:{port}/"
