@@ -1,5 +1,8 @@
 import argparse
 import html
+import json
+
+import desktop_media
 import secrets
 import subprocess
 import sys
@@ -43,88 +46,111 @@ button { width: 46%; min-height: 6rem; margin: 1%; padding: .8rem;
 button:active { background: #42634e; }
 button:disabled { opacity: .45; }
 button:focus-visible, input:focus-visible { outline: 3px solid #a7dbaf; }
-.music { margin-top: 2rem; border-top: 1px solid #587361; }
-.music input, audio { display: block; width: 100%; margin: 1rem 0; }
-.music button { min-height: 3rem; }
-.playlist { padding-left: 1.5rem; max-height: 18rem; overflow-y: auto; }
-.playlist button { width: 95%; text-align: left; overflow-wrap: anywhere; }
-.playlist button[aria-current="true"] { background: #42634e; border-color: #a7dbaf; }
+.music { margin-top: 2rem; background: #212623; border-radius: 1rem; padding: 1.25rem; }
+.music h2 { font-size: .85rem; color: #a7dbaf; margin: 0; }
+#title { font-size: 1.45rem; margin: .5rem 0; overflow-wrap: anywhere; }
+#artist { color: #c1cbc3; }
+#art { width: 4rem; height: 4rem; object-fit: cover; float: right; border-radius: .5rem; }
+.music input { width: 100%; accent-color: #a7dbaf; }
+.music button { width: auto; min-height: 3rem; }
+.transport { display: flex; flex-wrap: wrap; justify-content: center; }
+#time { display: block; font-variant-numeric: tabular-nums; }
 """
 
-music_player = """
-<section class="music" aria-labelledby="music-heading">
-<h2 id="music-heading">Music player</h2>
-<p>Play songs on this device. Choose audio files to build a playlist.
-The playlist resets when you reload this page.</p>
-<label for="songs">Choose songs</label>
-<input id="songs" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac" multiple>
-<p id="now-playing" role="status">No songs selected.</p>
-<audio id="audio" controls preload="metadata" aria-label="Music playback"></audio>
-<div>
-<button id="previous" type="button" disabled>Previous</button>
-<button id="next" type="button" disabled>Next</button>
+music_player = r"""
+<section class="music" aria-label="PC media player">
+<img id="art" hidden alt="" referrerpolicy="no-referrer">
+<h2 id="source">PC playback</h2>
+<h3 id="title">Connecting…</h3><div id="artist"></div>
+<input type="range" id="position" aria-label="Playback position" min="0" max="1" disabled>
+<small id="time"></small>
+<div class="transport">
+<button type="button" id="previous" disabled>Previous</button>
+<button type="button" id="toggle" disabled>Play</button>
+<button type="button" id="next" disabled>Next</button>
 </div>
-<ol id="playlist" class="playlist" aria-label="Playlist"></ol>
+<label for="volume">Player volume</label>
+<input type="range" id="volume" min="0" max="100" disabled>
+<div id="media-notice" role="status"></div>
 </section>
 <script>
 (() => {
-  const audio = document.getElementById('audio');
-  const picker = document.getElementById('songs');
-  const playlist = document.getElementById('playlist');
-  const status = document.getElementById('now-playing');
-  const previous = document.getElementById('previous');
-  const next = document.getElementById('next');
-  let songs = [];
-  let current = -1;
-  let objectUrl = null;
-
-  function selectSong(index, play = true) {
-    if (index < 0 || index >= songs.length) return;
-    audio.pause();
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    current = index;
-    objectUrl = URL.createObjectURL(songs[current]);
-    audio.src = objectUrl;
-    status.textContent = songs[current].name;
-    previous.disabled = current === 0;
-    next.disabled = current === songs.length - 1;
-    [...playlist.children].forEach((item, i) => {
-      item.firstElementChild.setAttribute('aria-current', String(i === current));
-    });
-    if (play) {
-      audio.play().catch(() => {
-        if (current === index) {
-          status.textContent = 'Unable to start playback. Press play, or try another audio file.';
-        }
-      });
+  const el = id => document.getElementById(id);
+  let player = {};
+  let revision = 0;
+  let sending = false;
+  let dragging = null;
+  const clock = us => {
+    const sec = Math.floor(Math.max(0, us || 0) / 1000000);
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  };
+  function render(data, error) {
+    player = data;
+    el('source').textContent = data.source || 'PC playback';
+    el('title').textContent = data.title || error || 'Start playback on your PC';
+    el('artist').textContent = data.artist || '';
+    const art = el('art');
+    const url = /^https:\/\//i.test(data.art || '') ? data.art : '';
+    if (art.getAttribute('src') !== url) {
+      if (url) art.src = url;
+      else art.removeAttribute('src');
+      art.hidden = !url;
+    }
+    for (const key of ['previous', 'toggle', 'next']) el(key).disabled = !data[key];
+    el('toggle').textContent = data.status === 'Playing' ? 'Pause' : 'Play';
+    el('position').disabled = !data.seek;
+    el('position').max = Math.max(1, data.length || 0);
+    el('position').value = data.position || 0;
+    el('time').textContent = data.length ? clock(data.position) + ' / ' + clock(data.length) : '';
+    el('volume').disabled = !data.adjustVolume;
+    el('volume').value = Math.round((data.volume || 0) * 100);
+  }
+  el('art').onerror = () => { el('art').hidden = true; };
+  async function refresh() {
+    if (sending || dragging) return;
+    const id = ++revision;
+    try {
+      const response = await fetch('/media');
+      const data = await response.json();
+      if (id === revision) render(data, data.error);
+    } catch {
+      if (id === revision) render({}, 'PC connection unavailable');
     }
   }
-
-  picker.addEventListener('change', () => {
-    if (!picker.files.length) return;
-    songs = Array.from(picker.files);
-    playlist.replaceChildren();
-    songs.forEach((file, index) => {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = file.name;
-      button.addEventListener('click', () => selectSong(index));
-      item.append(button);
-      playlist.append(item);
-    });
-    selectSong(0, false);
-  });
-  previous.addEventListener('click', () => selectSong(current - 1));
-  next.addEventListener('click', () => selectSong(current + 1));
-  audio.addEventListener('ended', () => {
-    if (current + 1 < songs.length) selectSong(current + 1);
-  });
-  audio.addEventListener('error', () => {
-    status.textContent = 'This audio file could not be played. Try another song or format.';
-  });
-
-  // Keep music playing when a desktop shortcut is launched.
+  async function send(action, value = '') {
+    if (sending) return;
+    sending = true;
+    ++revision;
+    try {
+      const body = new URLSearchParams({action, value, player: player.player,
+        track: player.track, token: document.querySelector('[name=token]').value});
+      const response = await fetch('/media', {method: 'POST', body});
+      if (!response.ok) throw new Error();
+      el('media-notice').textContent = '';
+    } catch {
+      el('media-notice').textContent = 'The PC could not apply that control.';
+    } finally {
+      sending = false;
+      await refresh();
+    }
+  }
+  el('previous').onclick = () => send('Previous');
+  el('next').onclick = () => send('Next');
+  el('toggle').onclick = () => send(player.status === 'Playing' ? 'Pause' : 'Play');
+  for (const id of ['position', 'volume']) {
+    el(id).onpointerdown = () => { dragging = id; ++revision; };
+    el(id).onlostpointercapture = el(id).onpointercancel = () => { dragging = null; };
+    el(id).onchange = () => {
+      dragging = null;
+      send(id === 'volume' ? 'volume' : 'seek',
+           id === 'volume' ? el(id).value / 100 : el(id).value);
+    };
+  }
+  async function poll() {
+    await refresh();
+    setTimeout(poll, 1500);
+  }
+  poll();
   const shortcuts = document.querySelector('form[action="/launch"]');
   shortcuts.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -146,10 +172,10 @@ The playlist resets when you reload this page.</p>
 
 
 class Panel(BaseHTTPRequestHandler):
-    def respond(self, status, body):
+    def respond(self, status, body, content_type="text/html; charset=utf-8"):
         data = body.encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
@@ -160,6 +186,11 @@ class Panel(BaseHTTPRequestHandler):
         return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
     def do_GET(self):
+        if self.valid_host() and self.path == "/media":
+            try:
+                return self.respond(200, json.dumps(desktop_media.state()), "application/json")
+            except desktop_media.MediaError as error:
+                return self.respond(503, json.dumps({"error": str(error)}), "application/json")
         if not self.valid_host() or self.path != "/":
             return self.respond(404, "Page unavailable")
         buttons = "".join(
@@ -178,7 +209,7 @@ class Panel(BaseHTTPRequestHandler):
 {music_player}</html>""")
 
     def do_POST(self):
-        if not self.valid_host() or self.path != "/launch":
+        if not self.valid_host() or self.path not in ("/launch", "/media"):
             return self.respond(403, "Invalid launch request")
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -189,6 +220,14 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(400, "Invalid form")
         if fields.get("token") != [token]:
             return self.respond(403, "Reload the panel and try again.")
+        if self.path == "/media":
+            try:
+                desktop_media.command(fields)
+            except ValueError:
+                return self.respond(400, "Invalid media command")
+            except desktop_media.MediaError as error:
+                return self.respond(503, str(error))
+            return self.respond(200, "OK", "text/plain")
         label = fields.get("app", [""])[0]
         if label not in apps:
             return self.respond(400, "Unknown shortcut")
