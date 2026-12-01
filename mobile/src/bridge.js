@@ -36,7 +36,7 @@ export async function send(path, fields) {
   return request(path, [...fields, ['token', token]]);
 }
 
-export function useFeed(path, active, interval = 1500) {
+export function useFeed(path, active, interval, canUpdate) {
   const [result, setResult] = useState({ data: null, error: '' });
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
@@ -47,11 +47,15 @@ export function useFeed(path, active, interval = 1500) {
     let timer;
 
     async function poll() {
+      if (!canUpdate()) {
+        timer = setTimeout(poll, 250);
+        return;
+      }
       try {
         const data = await request(path);
-        if (!cancelled) setResult({ data, error: '' });
+        if (!cancelled && canUpdate()) setResult({ data, error: '' });
       } catch (error) {
-        if (!cancelled) setResult({ data: null, error: error.message });
+        if (!cancelled && canUpdate()) setResult({ data: null, error: error.message });
       } finally {
         if (!cancelled) timer = setTimeout(poll, interval);
       }
@@ -62,7 +66,7 @@ export function useFeed(path, active, interval = 1500) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, interval, path, revision]);
+  }, [active, canUpdate, interval, path, revision]);
 
   return { ...result, refresh };
 }

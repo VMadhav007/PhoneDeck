@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,7 +16,7 @@ const defaults = { theme: 'Silver', military: false, seconds: true, light: 1, vo
 const storageKey = 'clockPreferences';
 const pad = value => String(value).padStart(2, '0');
 
-export function useClock(foreground, clockVisible) {
+function useClock(foreground, clockVisible) {
   const [prefs, setPrefs] = useState(defaults);
   const [loaded, setLoaded] = useState(false);
   const [alarm, setAlarm] = useState(0);
@@ -102,7 +102,8 @@ function PreferenceSlider({ label, value, minimumValue = 0, onChange }) {
   );
 }
 
-export default function Clock({ clock, full, setFull, openMusic }) {
+export default memo(function Clock({ foreground, visible, openMusic }) {
+  const clock = useClock(foreground, visible);
   const [settings, setSettings] = useState(false);
   const [hideControls, setHideControls] = useState(false);
   const [minutes, setMinutes] = useState('5');
@@ -171,7 +172,6 @@ export default function Clock({ clock, full, setFull, openMusic }) {
       {!hideControls && (
         <View style={[styles.row, local.controls]}>
           <Button label="Clock controls" onPress={() => setSettings(true)} />
-          <Button label={full ? 'Exit fullscreen' : 'Fullscreen'} onPress={() => setFull(!full)} />
           <Button label="Music" onPress={openMusic} />
           <Button label="Hide controls" onPress={() => setHideControls(true)} />
         </View>
@@ -237,7 +237,7 @@ export default function Clock({ clock, full, setFull, openMusic }) {
       </Modal>
     </View>
   );
-}
+});
 
 const local = StyleSheet.create({
   clock: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 8, gap: 10 },

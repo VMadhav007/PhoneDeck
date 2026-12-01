@@ -15,8 +15,12 @@ The command starts the desktop bridge and Metro on the PC, forwards both ports o
 
 Metro uses port 8081 and the desktop bridge uses port 8765 by default. Pass `--port PORT` to select a different bridge port. Both services listen locally, so the phone and PC can be on different networks. Running `python3 phonedeck.py` starts only the desktop bridge.
 
+For a smoother Expo Go preview, stop the development session and run `python3 phonedeck.py --usb --production`. This serves minified production JavaScript. Use the regular `--usb` launch when making edits with Fast Refresh.
+
+If Expo Go opens an older production preview after reloading, stop the session and run `python3 phonedeck.py --usb --metro-port 8082` to open a fresh development preview.
+
 ## Phone and desktop behavior
 
-**Stay awake** is on by default while PhoneDeck is in the foreground. Turn it off in the header to use the phone's normal screen timeout. The Clock view can hide the app chrome and its controls. Tap the clock face to show the controls again, or press Android Back to leave fullscreen. Clock alarms and timers chime while the app is active and report an overdue alert on return.
+PhoneDeck stays fullscreen and keeps the phone screen awake while the app is in the foreground. Swipe in from the system navigation edge to reveal Android's buttons temporarily. That edge is normally the bottom in portrait and the side in landscape with three-button navigation. Swipe left or right to change views. The page dots appear during the swipe and disappear one second after the page settles. While the dots are visible, tap one to jump directly to a view. The Clock view can hide its controls. Tap the clock face to show them again. Clock alarms and timers chime while the app is active and report an overdue alert on return.
 
 Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC, and the phone enables the controls the player supports.

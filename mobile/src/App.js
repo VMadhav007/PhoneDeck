@@ -1,32 +1,87 @@
-import React, { useEffect, useState } from 'react';
-import { AppState, BackHandler, StatusBar, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, AppState, Keyboard, Pressable, StatusBar, StyleSheet, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
+import { addVisibilityListener, setVisibilityAsync } from 'expo-navigation-bar';
+import PagerView from 'react-native-pager-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useFeed } from './bridge';
 import { Dock, Metrics, Music, Processes } from './DesktopViews';
-import Clock, { useClock } from './Clock';
-import { Button, colors, styles } from './ui';
+import Clock from './Clock';
+import { colors, styles } from './ui';
 
-const tabs = [
-  ['Dock', 'App Dock'],
-  ['Music', 'Music'],
-  ['Metrics', 'PC metrics'],
-  ['Processes', 'Processes'],
-  ['Clock', 'Clock'],
-];
+const pageNames = ['App Dock', 'Music', 'PC Metrics', 'Processes', 'Clock'];
+const clockPage = pageNames.length - 1;
+const indicatorSpacing = 36;
+const indicatorWidth = 17;
+const AnimatedPager = Animated.createAnimatedComponent(PagerView);
 
 function KeepAwake() {
   useKeepAwake('PhoneDeck', { suppressDeactivateWarnings: true });
   return null;
 }
 
+function ImmersiveSystemBars() {
+  useEffect(() => {
+    let hideTimer;
+
+    function hideNavigation() {
+      if (AppState.currentState === 'background' || Keyboard.isVisible()) return;
+      // Reapply the native flag even when the requested visibility has not changed.
+      setVisibilityAsync('hidden').catch(() => {});
+    }
+
+    function restoreFullscreen() {
+      StatusBar.setHidden(true);
+      hideNavigation();
+    }
+
+    const focus = AppState.addEventListener('focus', restoreFullscreen);
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') restoreFullscreen();
+      else clearTimeout(hideTimer);
+    });
+    const keyboard = Keyboard.addListener('keyboardDidHide', restoreFullscreen);
+    const visibility = addVisibilityListener(({ visibility }) => {
+      clearTimeout(hideTimer);
+      // Let Android's edge gesture reveal the controls briefly.
+      if (visibility === 'visible') hideTimer = setTimeout(hideNavigation, 3000);
+    });
+    restoreFullscreen();
+
+    return () => {
+      clearTimeout(hideTimer);
+      focus.remove();
+      appState.remove();
+      keyboard.remove();
+      visibility.remove();
+    };
+  }, []);
+
+  return <StatusBar barStyle="light-content" hidden />;
+}
+
 function PhoneDeck() {
-  const [tab, setTab] = useState('Dock');
-  const [awake, setAwake] = useState(true);
+  const pager = useRef(null);
+  const indicatorOpacity = useRef(new Animated.Value(0)).current;
+  const scrollPage = useRef(new Animated.Value(0)).current;
+  const scrollFraction = useRef(new Animated.Value(0)).current;
+  const dragging = useRef(false);
+  const paging = useRef(false);
+  const pageSettledAt = useRef(-Infinity);
+  const [page, setPage] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
-  const [full, setFull] = useState(false);
-  const connection = useFeed('/connection', foreground, 2500);
-  const clock = useClock(foreground, tab === 'Clock');
+  const [showIndicators, setShowIndicators] = useState(false);
+  const canUpdate = useCallback(() => !paging.current, []);
+  const canOpenProcess = useCallback(() => !paging.current && performance.now() - pageSettledAt.current >= 150, []);
+  const setSwipeEnabled = useCallback(enabled => pager.current?.setScrollEnabled(enabled), []);
+  const openMusic = useCallback(() => pager.current?.setPage(1), []);
+  const onPageScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { position: scrollPage, offset: scrollFraction } }],
+    { useNativeDriver: true },
+  ), [scrollFraction, scrollPage]);
+  const indicatorOffset = useMemo(
+    () => Animated.multiply(Animated.add(scrollPage, scrollFraction), indicatorSpacing),
+    [scrollFraction, scrollPage],
+  );
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setForeground(state === 'active'));
@@ -34,58 +89,78 @@ function PhoneDeck() {
   }, []);
 
   useEffect(() => {
-    if (!full) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setFull(false);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [full]);
+    if (!foreground) {
+      dragging.current = false;
+      paging.current = false;
+      setSwipeEnabled(true);
+      indicatorOpacity.setValue(0);
+      setShowIndicators(false);
+    }
+    return () => indicatorOpacity.stopAnimation();
+  }, [foreground, indicatorOpacity, setSwipeEnabled]);
 
-  function select(next) {
-    setFull(false);
-    setTab(next);
+  function onPageSelected({ nativeEvent: { position } }) {
+    setPage(position);
+    setSwipeEnabled(true);
   }
 
-  const heading = tabs.find(([key]) => key === tab)[1];
+  function onPageScrollStateChanged({ nativeEvent: { pageScrollState } }) {
+    if (paging.current && pageScrollState === 'idle') pageSettledAt.current = performance.now();
+    paging.current = pageScrollState !== 'idle';
+    if (pageScrollState === 'dragging') {
+      dragging.current = true;
+      indicatorOpacity.setValue(1);
+      setShowIndicators(true);
+    } else if (pageScrollState === 'idle' && dragging.current) {
+      dragging.current = false;
+      Animated.timing(indicatorOpacity, {
+        toValue: 0,
+        delay: 850,
+        duration: 150,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) setShowIndicators(false);
+      });
+    }
+  }
+
+  const screens = [
+    <Dock active={foreground && page === 0} canUpdate={canUpdate} />,
+    <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
+    <Metrics active={foreground && page === 2} canUpdate={canUpdate} />,
+    <Processes active={foreground && page === 3} canUpdate={canUpdate} canOpen={canOpenProcess} />,
+    <Clock foreground={foreground} visible={page === clockPage} openMusic={openMusic} />,
+  ];
+
   return (
-    <SafeAreaView style={styles.app} edges={full ? ['left', 'right'] : undefined}>
-      <StatusBar barStyle="light-content" hidden={full} />
-      {awake && foreground && <KeepAwake />}
+    <SafeAreaView style={styles.app}>
+      <ImmersiveSystemBars />
+      {foreground && <KeepAwake />}
       <View style={styles.frame}>
-        {!full && (
-          <View style={[styles.split, local.header]}>
-            <View style={{ flex: 1 }}>
-              <Text style={local.brand}>PhoneDeck</Text>
-              <Text style={connection.data ? local.online : styles.muted}>
-                {connection.data ? 'USB connected' : connection.error ? 'Desktop bridge offline' : 'Connecting over USB…'}
-              </Text>
+        <AnimatedPager ref={pager} style={local.pager} initialPage={0} overScrollMode="never"
+          offscreenPageLimit={2} onPageSelected={onPageSelected}
+          onPageScroll={onPageScroll} onPageScrollStateChanged={onPageScrollStateChanged}>
+          {screens.map((screen, index) => (
+            <View key={pageNames[index]} collapsable={false} style={local.page}
+              pointerEvents={index === page ? 'auto' : 'none'}
+              importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}>
+              {screen}
             </View>
-            <View style={styles.row}>
-              <Text style={styles.muted}>Stay awake</Text>
-              <Switch accessibilityLabel="Stay awake" value={awake} onValueChange={setAwake}
-                trackColor={{ true: '#478978' }} thumbColor={awake ? colors.accent : '#c3ccd3'} />
-            </View>
-          </View>
-        )}
-        {!full && <Text accessibilityRole="header" style={[styles.heading, local.heading]}>{heading}</Text>}
-        <View style={{ flex: 1 }}>
-          {tab === 'Dock' && <Dock connection={connection} />}
-          {tab === 'Music' && <Music active={foreground} />}
-          {tab === 'Metrics' && <Metrics active={foreground} />}
-          {tab === 'Processes' && <Processes active={foreground} />}
-          {tab === 'Clock' && (
-            <Clock clock={clock} full={full} setFull={setFull} openMusic={() => select('Music')} />
-          )}
-        </View>
-        {!full && (
-          <View style={local.nav}>
-            {tabs.map(([key]) => (
-              <Button key={key} role="tab" label={key} selected={tab === key}
-                onPress={() => select(key)} style={local.tab} />
+          ))}
+        </AnimatedPager>
+        <Animated.View pointerEvents={showIndicators ? 'box-none' : 'none'}
+          importantForAccessibility={showIndicators ? 'auto' : 'no-hide-descendants'}
+          style={[local.indicators, { opacity: indicatorOpacity }]}>
+            {pageNames.map((name, index) => (
+              <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
+                accessibilityState={{ selected: index === page }} style={local.indicatorButton}
+                onPress={() => pager.current?.setPage(index)}>
+                <View style={local.dot} />
+              </Pressable>
             ))}
-          </View>
-        )}
+          <Animated.View pointerEvents="none"
+            style={[local.activeDot, { transform: [{ translateX: indicatorOffset }] }]} />
+        </Animated.View>
       </View>
     </SafeAreaView>
   );
@@ -96,11 +171,12 @@ export default function App() {
 }
 
 const local = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
-  brand: { fontSize: 18, fontWeight: '800', color: colors.text },
-  online: { color: colors.accent, fontSize: 13 },
-  heading: { marginHorizontal: 16, marginTop: 12 },
-  nav: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4,
-    paddingHorizontal: 8, paddingVertical: 7, borderTopWidth: 1, borderColor: colors.line },
-  tab: { flexGrow: 1, paddingHorizontal: 7 },
+  pager: { flex: 1 },
+  page: { width: '100%', height: '100%' },
+  indicators: { position: 'absolute', alignSelf: 'center', bottom: 8,
+    flexDirection: 'row', alignItems: 'center', borderRadius: 15, backgroundColor: '#101419e6' },
+  indicatorButton: { width: indicatorSpacing, height: 30, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted, opacity: 0.45 },
+  activeDot: { position: 'absolute', top: 12, left: (indicatorSpacing - indicatorWidth) / 2, width: indicatorWidth,
+    height: 6, borderRadius: 3, backgroundColor: colors.accent },
 });

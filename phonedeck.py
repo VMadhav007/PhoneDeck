@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from usb import run_usb
+from usb import METRO_PORT, run_usb
 
 # Each entry is a button label followed by the desktop command and its arguments.
 if sys.platform == "win32":
@@ -151,14 +151,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--usb", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--metro-port", type=int, default=METRO_PORT,
+                        help="Set the Expo Go development server port.")
+    parser.add_argument("--production", action="store_true",
+                        help="Serve production-mode JavaScript in Expo Go over USB.")
     args = parser.parse_args()
+    if args.production and not args.usb:
+        parser.error("--production requires --usb")
+    if args.usb and (not 1 <= args.metro_port <= 65535 or args.metro_port == args.port):
+        parser.error("--metro-port must be between 1 and 65535 and differ from --port")
     with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server:
         server.processes = Processes()
         server.metrics = pc_metrics.Metrics()
         server.token = secrets.token_hex(32)
         print(f"PhoneDeck bridge listening on 127.0.0.1:{server.server_port}.", flush=True)
         if args.usb:
-            run_usb(server)
+            run_usb(server, production=args.production, metro_port=args.metro_port)
         else:
             server.serve_forever()
 

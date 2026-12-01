@@ -13,9 +13,9 @@ METRO_PORT = 8081
 ADB = ["adb", "-d"]
 
 
-def metro_ready():
+def metro_ready(port):
     try:
-        with urlopen(f"http://127.0.0.1:{METRO_PORT}/status", timeout=1) as response:
+        with urlopen(f"http://127.0.0.1:{port}/status", timeout=1) as response:
             return response.read() == b"packager-status:running"
     except (OSError, URLError):
         return False
@@ -40,13 +40,13 @@ def stop(process):
             process.wait()
 
 
-def run_usb(server):
+def run_usb(server, *, production=False, metro_port=METRO_PORT):
     mobile = Path(__file__).resolve().with_name("mobile")
     expo = mobile / "node_modules/expo/bin/cli"
     if not expo.is_file():
         raise OSError("Install the mobile dependencies with npm ci --prefix mobile.")
-    if metro_ready():
-        raise OSError(f"Metro is already running on port {METRO_PORT}. Stop it before launching PhoneDeck.")
+    if metro_ready(metro_port):
+        raise OSError(f"Metro is already running on port {metro_port}. Stop it before launching PhoneDeck.")
     package = subprocess.run(
         [*ADB, "shell", "pm", "path", "host.exp.exponent"], text=True, capture_output=True,
     )
@@ -55,17 +55,17 @@ def run_usb(server):
 
     with ExitStack() as cleanup:
         reverse(server.server_port, cleanup)
-        reverse(METRO_PORT, cleanup)
+        reverse(metro_port, cleanup)
         env = {**os.environ, "EXPO_OFFLINE": "1",
                "EXPO_PUBLIC_PHONEDECK_PORT": str(server.server_port)}
         env.pop("CI", None)  # Metro disables file watching in CI mode.
-        process = subprocess.Popen(
-            ["node", str(expo), "start", "--go", "--localhost", "--port", str(METRO_PORT)],
-            cwd=mobile, env=env,
-        )
+        command = ["node", str(expo), "start", "--go", "--localhost", "--port", str(metro_port)]
+        if production:
+            command.extend(["--no-dev", "--minify"])
+        process = subprocess.Popen(command, cwd=mobile, env=env)
         cleanup.callback(stop, process)
         deadline = monotonic() + 60
-        while not metro_ready():
+        while not metro_ready(metro_port):
             if process.poll() is not None:
                 raise OSError(f"Metro exited with status {process.returncode}.")
             if monotonic() >= deadline:
@@ -76,7 +76,7 @@ def run_usb(server):
         bridge.start()
         cleanup.callback(bridge.join)
         cleanup.callback(server.shutdown)
-        url = f"exp://127.0.0.1:{METRO_PORT}"
+        url = f"exp://127.0.0.1:{metro_port}"
         subprocess.run([*ADB, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                         "-d", f"{url}?__expo_disable_fab=1", "-p", "host.exp.exponent"], check=True)
         print(f"PhoneDeck USB session at {url}. Press Ctrl+C to stop.", flush=True)

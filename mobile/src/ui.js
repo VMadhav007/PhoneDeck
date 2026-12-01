@@ -52,10 +52,10 @@ export function Message({ error, children }) {
   return <Text accessibilityLiveRegion="polite" style={error ? styles.error : styles.muted}>{children}</Text>;
 }
 
-export function Meter({ value, color = colors.accent }) {
+export function Meter({ value, color = colors.accent, trackColor = colors.line, height = 4 }) {
   return (
-    <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.line, overflow: 'hidden' }}>
-      <View style={{ width: Math.max(0, Math.min(100, value || 0)) + '%', height: 4, backgroundColor: color }} />
+    <View style={{ height, borderRadius: height / 2, backgroundColor: trackColor, overflow: 'hidden' }}>
+      <View style={{ width: Math.max(0, Math.min(100, value || 0)) + '%', height, backgroundColor: color }} />
     </View>
   );
 }

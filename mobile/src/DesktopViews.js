@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
+import Svg, { Path } from 'react-native-svg';
 import { send, useFeed } from './bridge';
 import { Button, colors, elapsed, Message, Meter, styles, units } from './ui';
 
-export function Dock({ connection }) {
+export const Dock = memo(function Dock({ active, canUpdate }) {
+  const connection = useFeed('/connection', active, 2500, canUpdate);
   const [pending, setPending] = useState('');
   const [message, setMessage] = useState(null);
   const shortcuts = connection.data?.shortcuts || [];
@@ -45,38 +47,69 @@ export function Dock({ connection }) {
       <Message error={message?.error}>{message?.text}</Message>
     </ScrollView>
   );
-}
+});
 
-function MediaSlider({ label, value, maximum, disabled, onStart, onCommit }) {
+function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCommit, onCancel, setSwipeEnabled }) {
   const dragging = useRef(false);
-  const [shown, setShown] = useState(value);
+  const fraction = Math.max(0, Math.min(1, value / maximum));
+  const [shown, setShown] = useState(fraction);
   useEffect(() => {
-    if (!dragging.current) setShown(value);
-  }, [value]);
+    if (!dragging.current) setShown(fraction);
+  }, [fraction]);
+  useEffect(() => () => setSwipeEnabled(true), [setSwipeEnabled]);
 
   return (
-    <Slider accessibilityLabel={label} value={shown} maximumValue={maximum} disabled={disabled}
-      minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.line}
-      thumbTintColor={disabled ? colors.muted : colors.accent}
-      onSlidingStart={() => { dragging.current = true; onStart(); }}
-      onSlidingComplete={next => {
+    <View onTouchStart={disabled ? undefined : () => setSwipeEnabled(false)}
+      onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={() => {
+        setSwipeEnabled(true);
+        if (!dragging.current) return;
         dragging.current = false;
-        setShown(next);
-        onCommit(next);
-      }}
-      style={{ height: 40 }} />
+        setShown(fraction);
+        onCancel();
+      }}>
+      <Slider accessibilityLabel={label} value={shown} step={1 / 1024} disabled={disabled}
+        minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.line}
+        thumbTintColor={disabled ? colors.muted : colors.accent}
+        onSlidingStart={initial => {
+          dragging.current = true;
+          onStart();
+          onPreview?.(initial * maximum);
+        }}
+        onValueChange={onPreview ? next => { if (dragging.current) onPreview(next * maximum); } : undefined}
+        onSlidingComplete={next => {
+          if (!dragging.current) return;
+          dragging.current = false;
+          setShown(next);
+          onCommit(next * maximum);
+        }}
+        style={{ height: 40 }} />
+    </View>
   );
 }
 
-export function Music({ active }) {
+export const Music = memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const [interacting, setInteracting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [seekPreview, setSeekPreview] = useState(null);
   const [error, setError] = useState('');
   const [failedArt, setFailedArt] = useState('');
-  const { data, error: feedError, refresh } = useFeed('/media', active && !interacting && !busy);
+  const { data, error: feedError, refresh } = useFeed('/media', active && !interacting && !busy, 1500, canUpdate);
   const player = data || {};
   const art = /^https:\/\//i.test(player.art || '') && player.art !== failedArt;
   const playing = player.status === 'Playing';
+
+  useEffect(() => {
+    setSeekPreview(null);
+  }, [data]);
+
+  function cancelSlider() {
+    setSeekPreview(null);
+    setInteracting(false);
+  }
+
+  function previewSeek(value) {
+    setSeekPreview(Math.floor(value / 1e6));
+  }
 
   async function command(action, value = '') {
     setInteracting(false);
@@ -103,10 +136,11 @@ export function Music({ active }) {
         <Message error>{feedError}</Message>
         <MediaSlider key={'position:' + (player.track || '')} label="Playback position"
           value={Math.min(player.length || 1, player.position || 0)} maximum={Math.max(1, player.length || 0)}
-          disabled={!player.seek || busy} onStart={() => setInteracting(true)}
-          onCommit={value => command('seek', Math.round(value))} />
+          disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
+          onPreview={previewSeek} onCancel={cancelSlider}
+          onCommit={value => { previewSeek(value); command('seek', Math.round(value)); }} />
         {player.length > 0 && (
-          <Text style={styles.muted}>{elapsed(player.position / 1e6)} / {elapsed(player.length / 1e6)}</Text>
+          <Text style={styles.muted}>{elapsed(seekPreview ?? player.position / 1e6)} / {elapsed(player.length / 1e6)}</Text>
         )}
         <View style={styles.row}>
           <Button label="Previous" disabled={!player.previous || busy || interacting} onPress={() => command('Previous')} />
@@ -116,36 +150,39 @@ export function Music({ active }) {
         </View>
         <Text style={styles.label}>Player volume</Text>
         <MediaSlider label="Player volume" value={Math.min(1, player.volume || 0)} maximum={1}
-          disabled={!player.adjustVolume || busy} onStart={() => setInteracting(true)}
-          onCommit={value => command('volume', value)} />
+          disabled={!player.adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
+          onCancel={cancelSlider} onCommit={value => command('volume', value)} />
         <Message error>{error}</Message>
       </View>
     </ScrollView>
   );
-}
+});
 
 const rate = n => n >= 1e6 ? units(n, ' MB/s', 1e6, 1) : units(n, ' kB/s', 1000, 1);
 const memory = n => n >= 1e9 ? units(n, ' GB', 1e9, 1) : units(n, ' MB', 1e6, n < 1e7 ? 1 : 0);
 
 function Metric({ title, value, detail, samples, max, color }) {
   const scale = max || Math.max(1, ...samples);
+  const historyPath = samples.map((sample, index) => {
+    const x = 100 - (samples.length - index) * 2.5;
+    const height = Math.max(1, Math.round(34 * Math.min(1, sample / scale)));
+    return `M${x} 34v-${height}h2v${height}z`;
+  }).join(' ');
   return (
     <View style={[styles.card, local.metric]}>
       <Text style={[styles.label, { color }]}>{title}</Text>
       <Text style={styles.heading}>{value}</Text>
       <Text style={styles.muted}>{detail.filter(Boolean).join(' · ') || 'Awaiting readings'}</Text>
-      <View importantForAccessibility="no-hide-descendants" style={local.history}>
-        {samples.map((sample, index) => (
-          <View key={index} style={{ width: '2%', height: Math.max(2, 100 * Math.min(1, sample / scale)) + '%',
-            backgroundColor: color, borderRadius: 2 }} />
-        ))}
-      </View>
+      <Svg width="100%" height={34} viewBox="0 0 100 34" preserveAspectRatio="none"
+        importantForAccessibility="no-hide-descendants">
+        {historyPath && <Path d={historyPath} fill={color} />}
+      </Svg>
     </View>
   );
 }
 
-export function Metrics({ active }) {
-  const { data, error } = useFeed('/metrics', active, 1000);
+export const Metrics = memo(function Metrics({ active, canUpdate }) {
+  const { data, error } = useFeed('/metrics', active, 1000, canUpdate);
   const [history, setHistory] = useState({});
 
   useEffect(() => {
@@ -178,14 +215,59 @@ export function Metrics({ active }) {
       </View>
     </ScrollView>
   );
+});
+
+const processGridPadding = 12;
+const processGridGap = 8;
+const processAccent = '#f277b4';
+const processIconColors = ['#a685ee', '#79dfb3', '#9aceef', '#f3a475', '#b4e877', '#e981ba', '#e5d091'];
+
+const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, width, onOpen }) {
+  const firstCodePoint = name.codePointAt(0) ?? 63;
+  const initial = String.fromCodePoint(firstCodePoint).toUpperCase();
+  const iconColor = processIconColors[(name.length + firstCodePoint) % processIconColors.length];
+  return (
+    <Pressable accessibilityRole="button"
+      accessibilityLabel={`${name}, ${count} ${count === 1 ? 'process' : 'processes'}, CPU ${cpu}, memory ${ram}`}
+      style={({ pressed }) => [local.processTile, { width }, pressed && local.processTilePressed]}
+      onPress={() => onOpen(name)}>
+      <View style={[local.processIcon, { backgroundColor: iconColor }]}>
+        <Text numberOfLines={1} style={local.processInitial}>{initial}</Text>
+      </View>
+      <View style={local.processIdentity}>
+        <Text numberOfLines={1} style={local.processName}>
+          {name}{count > 1 && <Text style={local.processCount}>  ×{count}</Text>}
+        </Text>
+        <Meter value={usage} color={processAccent} trackColor="#302b34" height={2} />
+      </View>
+      <View style={local.processStats}>
+        <Text style={local.processCPU}>{cpu}</Text>
+        <Text style={local.processRAM}>{ram}</Text>
+      </View>
+    </Pressable>
+  );
+});
+
+function ProcessSort({ label, selected, onPress }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={'Sort by ' + label}
+      accessibilityState={{ selected }} onPress={onPress}
+      style={[local.sortButton, selected && local.sortButtonSelected]}>
+      <Text style={[local.sortLabel, selected && local.sortLabelSelected]}>{label}</Text>
+    </Pressable>
+  );
 }
 
-export function Processes({ active }) {
-  const { data, error, refresh } = useFeed('/processes', active);
+export const Processes = memo(function Processes({ active, canUpdate, canOpen }) {
+  const refreshAfter = useRef(0);
+  const canRefresh = useCallback(() => canUpdate() && performance.now() >= refreshAfter.current, [canUpdate]);
+  const deferRefresh = useCallback(() => { refreshAfter.current = performance.now() + 200; }, []);
+  const { data, error, refresh } = useFeed('/processes', active, 2000, canRefresh);
   const [sort, setSort] = useState('cpu');
   const [selected, setSelected] = useState('');
   const [status, setStatus] = useState(null);
   const [ending, setEnding] = useState(false);
+  const [layoutWidth, setLayoutWidth] = useState(0);
   const groups = useMemo(() => [...(data?.groups || [])].sort((a, b) =>
     (b[sort] ?? -1) - (a[sort] ?? -1) || a.name.localeCompare(b.name)
   ), [data, sort]);
@@ -193,8 +275,22 @@ export function Processes({ active }) {
   const eligible = group?.members.filter(row => row.endable) || [];
   const peak = groups[0]?.[sort] || 1;
   const { width } = useWindowDimensions();
-  const summary = data ?
-    [units(data.cpu, '%') + ' total CPU', data.count + ' processes', groups.length + ' groups'].join(' · ') :
+  const gridWidth = (layoutWidth || Math.min(width, 1000)) - processGridPadding * 2;
+  const tileWidth = Math.floor((gridWidth - processGridGap) / 2);
+  useEffect(() => {
+    if (!active) setSelected('');
+  }, [active]);
+  const openGroup = useCallback(name => {
+    if (!active || !canOpen()) return;
+    setStatus(null);
+    setSelected(name);
+  }, [active, canOpen]);
+  const renderGroup = useCallback(({ item }) => (
+    <ProcessTile name={item.name} count={item.members.length} cpu={units(item.cpu, '%', 1, 1)}
+      ram={memory(item.ram)} usage={Math.round(100 * (item[sort] || 0) / peak)}
+      width={tileWidth} onOpen={openGroup} />
+  ), [openGroup, peak, sort, tileWidth]);
+  const summary = data ? `Total CPU ${units(data.cpu, '%')} · ${data.count} processes · ${groups.length} groups` :
     'Reading processes…';
 
   function confirm(rows, all) {
@@ -222,26 +318,25 @@ export function Processes({ active }) {
   }
 
   return (
-    <>
-      <View style={styles.content}>
-        <Message error={Boolean(error)}>{error || summary}</Message>
-        <View style={styles.row}>
-          <Button label="Sort by CPU" selected={sort === 'cpu'} onPress={() => setSort('cpu')} />
-          <Button label="Sort by RAM" selected={sort === 'ram'} onPress={() => setSort('ram')} />
+    <View style={local.processScreen} onLayout={event => setLayoutWidth(event.nativeEvent.layout.width)}>
+      <View style={local.processToolbar}>
+        <View style={local.processHeading}>
+          <Text accessibilityRole="header" style={local.processTitle}>PROCESSES</Text>
+          <Text style={local.processSummary}>
+            {error ? 'Readings unavailable' : data && layoutWidth >= 600 ? summary + ' · tap a row for details' : summary}
+          </Text>
+        </View>
+        <View style={local.sortGroup}>
+          <ProcessSort label="CPU" selected={sort === 'cpu'} onPress={() => setSort('cpu')} />
+          <ProcessSort label="RAM" selected={sort === 'ram'} onPress={() => setSort('ram')} />
         </View>
       </View>
-      <FlatList data={groups} keyExtractor={item => item.name} contentContainerStyle={local.list}
-        renderItem={({ item }) => (
-          <Pressable accessibilityRole="button" style={[styles.card, local.process]}
-            onPress={() => { setStatus(null); setSelected(item.name); }}>
-            <View style={styles.split}>
-              <Text numberOfLines={1} style={[styles.label, { flex: 1 }]}>{item.name}</Text>
-              <Text style={styles.muted}>{item.members.length} · {units(item.cpu, '%', 1, 1)} · {memory(item.ram)}</Text>
-            </View>
-            <Meter value={100 * item[sort] / peak} />
-          </Pressable>
-        )} />
-      <Modal visible={Boolean(selected)} animationType="slide" onRequestClose={() => { if (!ending) setSelected(''); }}>
+      <FlatList data={groups} numColumns={2} keyExtractor={item => item.name}
+        columnWrapperStyle={local.processGridRow}
+        contentContainerStyle={local.processGrid} ListEmptyComponent={<Message error>{error}</Message>}
+        windowSize={7} onScrollBeginDrag={deferRefresh} onScroll={deferRefresh} scrollEventThrottle={64}
+        renderItem={renderGroup} />
+      <Modal visible={active && Boolean(selected)} animationType="slide" onRequestClose={() => { if (!ending) setSelected(''); }}>
         <SafeAreaView style={styles.app}>
           <View style={styles.frame}>
             <View style={styles.content}>
@@ -272,16 +367,40 @@ export function Processes({ active }) {
           </View>
         </SafeAreaView>
       </Modal>
-    </>
+    </View>
   );
-}
+});
 
 const local = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   shortcut: { width: '31%', flexGrow: 1, minHeight: 62 },
   metric: { width: '46%', flexGrow: 1 },
   art: { width: '100%', maxWidth: 280, aspectRatio: 1, alignSelf: 'center', borderRadius: 12 },
-  history: { flexDirection: 'row', gap: '0.5%', justifyContent: 'flex-end', alignItems: 'flex-end', height: 34 },
   list: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
-  process: { gap: 8 },
+  processScreen: { flex: 1, backgroundColor: '#121017' },
+  processToolbar: { ...styles.split, paddingHorizontal: processGridPadding, paddingVertical: 6 },
+  processHeading: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2 },
+  processTitle: { color: processAccent, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
+  processSummary: { flexShrink: 1, color: colors.muted, fontSize: 11 },
+  sortGroup: { flexDirection: 'row', padding: 3, gap: 3, borderWidth: 1, borderColor: '#332d3b',
+    borderRadius: 12, backgroundColor: '#231d29' },
+  sortButton: { minHeight: 29, minWidth: 45, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 8, borderRadius: 8 },
+  sortButtonSelected: { backgroundColor: '#423746' },
+  sortLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
+  sortLabelSelected: { color: colors.text },
+  processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 12, gap: 5 },
+  processGridRow: { gap: processGridGap },
+  processTile: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38,
+    paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: '#322d37', borderRadius: 10,
+    backgroundColor: '#1d1921', overflow: 'hidden' },
+  processTilePressed: { borderColor: processAccent, backgroundColor: '#302535' },
+  processIcon: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  processInitial: { color: colors.ink, fontSize: 12, fontWeight: '800', includeFontPadding: false },
+  processIdentity: { flex: 1, minWidth: 0, gap: 4 },
+  processName: { color: colors.text, fontSize: 13, fontWeight: '700', includeFontPadding: false },
+  processCount: { color: colors.muted, fontSize: 10, fontWeight: '500' },
+  processStats: { minWidth: 43, alignItems: 'flex-end', gap: 1 },
+  processCPU: { color: colors.text, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'], includeFontPadding: false },
+  processRAM: { color: colors.muted, fontSize: 10, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });
