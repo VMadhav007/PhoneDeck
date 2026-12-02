@@ -21,6 +21,10 @@ If Expo Go opens an older production preview after reloading, stop the session a
 
 ## Phone and desktop behavior
 
-PhoneDeck stays fullscreen and keeps the phone screen awake while the app is in the foreground. Swipe in from the system navigation edge to reveal Android's buttons temporarily. That edge is normally the bottom in portrait and the side in landscape with three-button navigation. Swipe left or right to change views. The page dots appear during the swipe and disappear one second after the page settles. While the dots are visible, tap one to jump directly to a view. The Clock view can hide its controls. Tap the clock face to show them again. Clock alarms and timers chime while the app is active and report an overdue alert on return.
+PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. The navigation dock hides after five seconds. Swipe up from the bottom of the app or tap the handle to bring it back for another five seconds. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
 
-Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC, and the phone enables the controls the player supports.
+PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. The Clock view can hide its controls. Tap the clock face to show them again. Clock alarms and timers chime while the app is active and report an overdue alert on return.
+
+Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC. The volume slider controls the default desktop audio output via WirePlumber or PulseAudio when available.
+
+Processes uses the same RAM calculation as GNOME System Monitor's Memory column on Linux. Compare individual readings by PID in the group details. The group total adds the readings for its members. A dash means a reading is unavailable, and ≥ marks a group with some unavailable readings.

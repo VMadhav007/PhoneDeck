@@ -1,5 +1,6 @@
-"""Control the active Linux desktop media session through MPRIS."""
+"""Control Linux desktop playback and audio output."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -8,6 +9,8 @@ PREFIX = "org.mpris.MediaPlayer2."
 PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
 PROPERTIES = "org.freedesktop.DBus.Properties"
+PIPEWIRE_SINK = "@DEFAULT_AUDIO_SINK@"
+PULSE_SINK = "@DEFAULT_SINK@"
 
 
 class MediaError(Exception):
@@ -27,11 +30,63 @@ def call(service, path, interface, method, *arguments):
         return json.loads(result.stdout)["data"][0]
 
 
+def audio_call(*arguments):
+    try:
+        return subprocess.run(arguments, capture_output=True, text=True, check=True, timeout=2,
+                              env={**os.environ, "LC_ALL": "C"}).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        raise MediaError("Could not control the PC audio output.") from error
+
+
+def output_audio():
+    try:
+        reading = audio_call("wpctl", "get-volume", PIPEWIRE_SINK)
+        match = re.fullmatch(r"Volume:\s+([0-9]+(?:\.[0-9]+)?)\s*(\[MUTED\])?", reading)
+        if match:
+            return "wpctl", float(match[1]), bool(match[2])
+    except MediaError:
+        pass
+    try:
+        reading = audio_call("pactl", "get-sink-volume", PULSE_SINK)
+        levels = re.findall(r"([0-9]+)\s*/\s*[0-9]+%", reading)
+        if levels:
+            muted = audio_call("pactl", "get-sink-mute", PULSE_SINK) == "Mute: yes"
+            return "pactl", max(map(int, levels)) / 65536, muted
+    except MediaError:
+        pass
+    return None
+
+
+def set_output_volume(value):
+    level = float(value)
+    if not 0 <= level <= 1:
+        raise ValueError
+    output = output_audio()
+    if not output:
+        raise MediaError("PC audio output is unavailable.")
+    tool, _, muted = output
+    if tool == "wpctl":
+        audio_call(tool, "set-volume", PIPEWIRE_SINK, str(level))
+        if muted and level > 0:
+            audio_call(tool, "set-mute", PIPEWIRE_SINK, "0")
+    else:
+        audio_call(tool, "set-sink-volume", PULSE_SINK, str(round(level * 65536)))
+        if muted and level > 0:
+            audio_call(tool, "set-sink-mute", PULSE_SINK, "0")
+
+
 def state():
     if not sys.platform.startswith("linux"):
         raise MediaError("PC media controls currently require a Linux desktop.")
-    names = call("org.freedesktop.DBus", "/org/freedesktop/DBus",
-                 "org.freedesktop.DBus", "ListNames")
+    output = output_audio()
+    output_state = {"outputVolume": output[1], "outputMuted": output[2]} if output else {}
+    try:
+        names = call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                     "org.freedesktop.DBus", "ListNames")
+    except MediaError:
+        if output_state:
+            return output_state
+        raise
     selected = None
     for name in sorted(names):
         if not name.startswith(PREFIX) or name == PREFIX + "playerctld":
@@ -47,7 +102,7 @@ def state():
         if status == "Playing":
             break
     if selected is None:
-        return {}
+        return output_state
     name, status, values = selected
     meta = {key: item["data"] for key, item in values.get("Metadata", {}).items()}
     control = values.get("CanControl", False)
@@ -67,15 +122,18 @@ def state():
                 next=control and values.get("CanGoNext", False),
                 toggle=control and values.get("CanPause" if status == "Playing" else "CanPlay", False),
                 seek=bool(control and values.get("CanSeek") and length > 0 and track),
-                adjustVolume=control and "Volume" in values)
+                adjustVolume=control and "Volume" in values, **output_state)
 
 
 def command(fields):
+    action = fields.get("action", [""])[0]
+    value = fields.get("value", [""])[0]
+    if action == "output-volume":
+        set_output_volume(value)
+        return
     name = fields.get("player", [""])[0]
     if not re.fullmatch(r"org\.mpris\.MediaPlayer2\.[A-Za-z0-9_.-]+", name):
         raise ValueError
-    action = fields.get("action", [""])[0]
-    value = fields.get("value", [""])[0]
     if action in ("Play", "Pause", "Previous", "Next"):
         call(name, PATH, PLAYER, action)
     elif action == "volume" and 0 <= float(value) <= 1:

@@ -19,6 +19,15 @@ def can_end(path, state):
             and hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"))
 
 
+def process_ram(path, page_size):
+    """Read resident minus shared pages, as in GNOME System Monitor's Memory column."""
+    try:
+        _, resident, shared = (path / "statm").read_bytes().split()[:3]
+        return max(0, int(resident) - int(shared)) * page_size
+    except (OSError, ValueError):
+        return None
+
+
 class Processes:
     def __init__(self):
         self.previous = {}
@@ -51,21 +60,24 @@ class Processes:
                     key = (int(path.name), int(fields[19]))  # PID and start time
                     used = int(fields[11]) + int(fields[12])
                     endable = can_end(path, fields[0])
-                    ram = max(0, int(fields[21])) * page_size
                 except (OSError, ValueError, IndexError):
                     continue  # Exited or became inaccessible during this scan.
                 app = executable_name(path, name)
+                ram = process_ram(path, page_size)
                 current[key] = used
                 cpu = None
                 if span > 0 and key in self.previous:
                     cpu = max(0, used - self.previous[key]) * 100 / span
-                group = groups.setdefault(app, dict(name=app, cpu=None, ram=0, members=[]))
+                group = groups.setdefault(app, dict(name=app, cpu=None, ram=None, ramComplete=True, members=[]))
                 group["members"].append(dict(pid=key[0], start=key[1], name=name, cpu=cpu, ram=ram, endable=endable))
-                group["ram"] += ram
+                if ram is None:
+                    group["ramComplete"] = False
+                else:
+                    group["ram"] = (group["ram"] or 0) + ram
                 if cpu is not None:
                     group["cpu"] = (group["cpu"] or 0) + cpu
             self.cached = dict(cpu=max(0, 100 * (1 - (idle - self.idle) / span)) if span > 0 else None,
-                               count=len(current), groups=list(groups.values()))
+                               count=len(current), groups=list(groups.values()), ramMetric="resident-minus-shared")
             self.total, self.idle = total, idle
             self.previous, self.sampled = current, now
             return self.cached
