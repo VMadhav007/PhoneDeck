@@ -1,10 +1,9 @@
 import React, { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
+import PixelIcon from './PixelIcon';
 
 export const fonts = {
-  body: 'SpaceGrotesk', heading: 'SpaceGroteskMedium', mono: 'SpaceMono', display: 'Doto',
-  dock: 'InterText', dockHeading: 'InterDisplayLight',
+  body: 'InterText', heading: 'InterDisplayLight', mono: 'SpaceMono', display: 'Doto',
 };
 
 const palettes = {
@@ -29,8 +28,8 @@ function makeTheme(mode, colors) {
     content: { padding: 20, gap: 16 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
     split: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    card: { backgroundColor: colors.panel, borderRadius: 8, padding: 16, gap: 12 },
-    heading: { color: colors.text, fontFamily: fonts.heading, fontSize: 40, lineHeight: 44, letterSpacing: -2 },
+    card: { backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 6, padding: 16, gap: 12 },
+    heading: { color: colors.text, fontFamily: fonts.heading, fontSize: 40, lineHeight: 46, letterSpacing: -1 },
     label: { color: colors.text, fontFamily: fonts.body, fontSize: 16 },
     muted: { color: colors.muted, fontFamily: fonts.body, fontSize: 16 },
     caption: { color: colors.muted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' },
@@ -56,9 +55,9 @@ export const useTheme = () => useContext(ThemeContext);
 export const DeckLayoutContext = createContext(null);
 export const useDeckLayout = () => useContext(DeckLayoutContext);
 
-export function Icon({ name, color, size = 20 }) {
+export function Icon({ name, color, size = 24 }) {
   const { colors } = useTheme();
-  return <Feather name={name} color={color ?? colors.text} size={size} accessible={false} importantForAccessibility="no" />;
+  return <PixelIcon name={name} color={color ?? colors.text} size={size} />;
 }
 
 export function Button({ label, onPress, disabled = false, selected, danger = false,

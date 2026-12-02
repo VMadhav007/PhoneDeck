@@ -4,27 +4,16 @@ import Slider from '@react-native-community/slider';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import { send, useFeed } from './bridge';
 import { DotMeter } from './Indicators';
-import { elapsed, fonts, Icon, useTheme } from './ui';
+import { elapsed, fonts, Icon, themes, useTheme } from './ui';
 
-const recorder = {
-  shell: '#D4D5D5',
-  highlight: '#F3F3F1',
-  seam: '#737679',
-  screen: '#101113',
-  screenEdge: '#3D3F42',
-  glassDots: '#26272A',
-  track: '#797B80',
-  screenText: '#F2F2EE',
-  screenMuted: '#ADB0B3',
-  key: '#E0E1E0',
-  keyDown: '#BBBDBE',
-  keyText: '#27292B',
-  accent: '#A92D24',
-  signal: '#F06B5B',
-};
+function useRecorderTheme() {
+  const { mode } = useTheme();
+  return recorderThemes[mode];
+}
 
 function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCommit, onCancel,
   setSwipeEnabled, dotted, reading }) {
+  const { recorder, local } = useRecorderTheme();
   const dragging = useRef(false);
   const fraction = Math.max(0, Math.min(1, value / maximum));
   const [shown, setShown] = useState(fraction);
@@ -48,7 +37,7 @@ function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCo
       </View>}
       <Slider accessibilityLabel={label} value={shown} step={1 / 1024} disabled={disabled}
         minimumTrackTintColor={dotted ? 'transparent' : recorder.keyText}
-        maximumTrackTintColor={dotted ? 'transparent' : recorder.seam}
+        maximumTrackTintColor={dotted ? 'transparent' : recorder.keyOutline}
         thumbTintColor={dotted ? 'transparent' : recorder.keyText}
         onSlidingStart={initial => {
           dragging.current = true;
@@ -83,19 +72,21 @@ function PixelGrid({ color, spacing, radius, style }) {
 }
 
 function TransportKey({ label, icon, disabled, onPress, primary }) {
+  const { recorder, local } = useRecorderTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress}
-      android_ripple={{ color: '#28292B1A', foreground: true }}
+      android_ripple={{ color: recorder.ripple, foreground: true }}
       style={({ pressed, focused }) => [local.key, primary && local.primaryKey,
         focused && local.keyFocused, disabled && local.keyDisabled, pressed && local.keyPressed]}>
-      <Icon name={icon} size={primary ? 25 : 20} color={primary ? recorder.accent : recorder.keyText} />
+      <Icon name={icon} size={24} color={primary ? recorder.accent : recorder.keyText} />
     </Pressable>
   );
 }
 
 export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const { styles } = useTheme();
+  const { recorder, local } = useRecorderTheme();
   const [interacting, setInteracting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seekPreview, setSeekPreview] = useState(null);
@@ -179,7 +170,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
             </View>
             {problem ? <Text style={local.error} accessibilityLiveRegion="polite">{problem}</Text> : null}
           </View>
-          <PixelGrid color={recorder.seam} spacing={3} radius={0.7} style={local.grille} />
+          <PixelGrid color={recorder.track} spacing={3} radius={0.7} style={local.grille} />
         </View>
 
         <View style={local.controls}>
@@ -192,7 +183,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
               onPress={() => command('Next')} />
           </View>
           <View style={local.volume}>
-            <Icon name={muted ? 'volume-x' : 'volume-2'} size={17} color={recorder.keyText} />
+            <Icon name={muted ? 'volume-x' : 'volume-2'} size={24} color={recorder.keyText} />
             <MediaSlider label={desktopVolume ? 'PC output volume' : 'Player volume'} value={volume} maximum={1} reading={data}
               disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
               onCancel={cancelSlider} onCommit={value => command(desktopVolume ? 'output-volume' : 'volume', value)} />
@@ -203,45 +194,66 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   );
 });
 
-const local = StyleSheet.create({
-  fill: { flex: 1 },
-  screen: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 34 },
-  shell: { alignSelf: 'center', width: '100%', maxWidth: 580, padding: 10, gap: 8,
-    borderWidth: 1, borderBottomWidth: 3, borderColor: recorder.seam, borderTopColor: recorder.highlight,
-    borderRadius: 18, backgroundColor: recorder.shell },
-  displayFrame: { borderWidth: 1, borderColor: recorder.seam, borderRadius: 12,
-    backgroundColor: recorder.shell, overflow: 'hidden', padding: 3 },
-  display: { backgroundColor: recorder.screen, borderWidth: 1, borderColor: recorder.screenEdge,
-    borderRadius: 9, overflow: 'hidden', gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
-  readout: { color: recorder.screenMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.45,
-    textTransform: 'uppercase' },
-  source: { flexShrink: 1 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statusLamp: { width: 6, height: 6, borderRadius: 3, backgroundColor: recorder.track },
-  statusPlaying: { backgroundColor: recorder.signal },
-  track: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  trackInfo: { flex: 1, minWidth: 0 },
-  title: { color: recorder.screenText, fontFamily: fonts.heading, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
-  artist: { color: recorder.screenMuted, fontFamily: fonts.body, fontSize: 14 },
-  artwork: { width: 44, height: 44, borderRadius: 4 },
-  timelineRuler: { position: 'absolute', left: 16, right: 16, top: 20 },
-  playhead: { position: 'absolute', width: 2, height: 28, top: -10, borderRadius: 1,
-    marginLeft: -1, backgroundColor: recorder.signal },
-  trackTimes: { marginTop: -4, alignItems: 'flex-end' },
-  position: { fontFamily: fonts.display, fontSize: 34, lineHeight: 39, color: recorder.screenText, includeFontPadding: false },
-  sliderWrapper: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  slider: { width: '100%', height: 48 },
-  grille: { height: 7, marginHorizontal: 16, marginTop: 4, marginBottom: 2 },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  transport: { flexDirection: 'row', alignItems: 'center', flexGrow: 2, flexBasis: 180, gap: 6 },
-  key: { flex: 1, minWidth: 48, height: 50, alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden', borderRadius: 13, borderWidth: 1, borderBottomColor: recorder.highlight,
-    borderColor: recorder.seam, backgroundColor: recorder.key },
-  primaryKey: { flexGrow: 1.3, minWidth: 65, borderRadius: 9 },
-  keyFocused: { borderColor: recorder.accent },
-  keyPressed: { backgroundColor: recorder.keyDown },
-  keyDisabled: { opacity: 0.54 },
-  volume: { flexGrow: 1, flexBasis: 116, flexDirection: 'row', alignItems: 'center', paddingLeft: 10,
-    borderRadius: 13, borderColor: recorder.seam, borderWidth: 1, backgroundColor: recorder.key },
-  error: { color: recorder.signal, fontFamily: fonts.body, fontSize: 14 },
-});
+function makeRecorderTheme({ colors, styles }) {
+  const display = themes.dark.colors;
+  const recorder = {
+    seam: colors.line,
+    screen: display.background,
+    screenEdge: display.line,
+    glassDots: display.panelRaised,
+    track: display.outline,
+    screenText: display.text,
+    screenMuted: display.muted,
+    key: colors.panelRaised,
+    keyDown: colors.line,
+    keyText: colors.text,
+    keyOutline: colors.outline,
+    accent: colors.signal,
+    signal: display.signal,
+    ripple: colors.ripple,
+  };
+
+  const local = StyleSheet.create({
+    fill: { flex: 1 },
+    screen: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 34 },
+    shell: { ...styles.card, alignSelf: 'center', width: '100%', maxWidth: 580, padding: 10, gap: 8 },
+    displayFrame: { borderWidth: 1, borderColor: recorder.seam, borderRadius: 6,
+      overflow: 'hidden', padding: 3 },
+    display: { backgroundColor: recorder.screen, borderWidth: 1, borderColor: recorder.screenEdge,
+      borderRadius: 4, overflow: 'hidden', gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
+    readout: { color: recorder.screenMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.45,
+      textTransform: 'uppercase' },
+    source: { flexShrink: 1 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    statusLamp: { width: 6, height: 6, backgroundColor: recorder.track },
+    statusPlaying: { backgroundColor: recorder.signal },
+    track: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    trackInfo: { flex: 1, minWidth: 0 },
+    title: { color: recorder.screenText, fontFamily: fonts.heading, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
+    artist: { color: recorder.screenMuted, fontFamily: fonts.body, fontSize: 14 },
+    artwork: { width: 44, height: 44, borderRadius: 4 },
+    timelineRuler: { position: 'absolute', left: 16, right: 16, top: 20 },
+    playhead: { position: 'absolute', width: 2, height: 28, top: -10, borderRadius: 1,
+      marginLeft: -1, backgroundColor: recorder.signal },
+    trackTimes: { marginTop: -4, alignItems: 'flex-end' },
+    position: { fontFamily: fonts.display, fontSize: 34, lineHeight: 39, color: recorder.screenText, includeFontPadding: false },
+    sliderWrapper: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+    slider: { width: '100%', height: 48 },
+    grille: { height: 7, marginHorizontal: 16, marginTop: 4, marginBottom: 2 },
+    controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+    transport: { flexDirection: 'row', alignItems: 'center', flexGrow: 2, flexBasis: 180, gap: 6 },
+    key: { flex: 1, minWidth: 48, height: 50, alignItems: 'center', justifyContent: 'center',
+      overflow: 'hidden', borderRadius: 6, borderWidth: 1,
+      borderColor: recorder.keyOutline, backgroundColor: recorder.key },
+    primaryKey: { flexGrow: 1.3, minWidth: 65, borderColor: recorder.accent },
+    keyFocused: { borderColor: recorder.accent },
+    keyPressed: { backgroundColor: recorder.keyDown },
+    keyDisabled: { opacity: 0.54 },
+    volume: { flexGrow: 1, flexBasis: 116, flexDirection: 'row', alignItems: 'center', paddingLeft: 10,
+      borderRadius: 6, borderColor: recorder.keyOutline, borderWidth: 1, backgroundColor: recorder.key },
+    error: { color: recorder.signal, fontFamily: fonts.body, fontSize: 14 },
+  });
+  return { recorder, local };
+}
+
+const recorderThemes = { dark: makeRecorderTheme(themes.dark), light: makeRecorderTheme(themes.light) };

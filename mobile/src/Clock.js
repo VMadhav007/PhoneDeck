@@ -123,7 +123,8 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
   if (prefs.seconds) digits.push(pad(date.getSeconds()));
   const availableWidth = Math.min(828, contentWidth);
   const digitUnits = digits.length * 1.37 + (digits.length - 1) * 0.38;
-  const size = Math.max(24, Math.min(160, height * .31, (availableWidth - 40) / digitUnits));
+  const displayPadding = hideControls ? 40 : 72;
+  const size = Math.max(24, Math.min(160, height * .30, (availableWidth - displayPadding) / digitUnits));
   const ink = clockInk(palette[prefs.theme] || palette.Silver, prefs.theme, mode, colors, prefs.light);
 
   function toggleAlarm() {
@@ -164,7 +165,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
       <Pressable accessibilityRole={hideControls ? 'button' : undefined}
         accessibilityLabel={hideControls ? timeLabel + '. Show clock controls' : dateFormat.format(date) + ', ' + timeLabel}
         onPress={hideControls ? () => setHideControls(false) : undefined}
-        style={({ pressed }) => [local.clockFace, pressed && local.clockFacePressed]}>
+        style={({ pressed }) => [local.clockFace, !hideControls && local.clockPanel, pressed && local.clockFacePressed]}>
         {!hideControls && <View style={[styles.split, local.clockHeader]}>
           <View style={local.clockDateGroup}>
             <Text style={styles.caption}>Local time</Text>
@@ -269,6 +270,7 @@ function makeClockStyles({ styles }) {
     fill: { flex: 1 },
     clock: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 28 },
     clockFace: { alignSelf: 'stretch', alignItems: 'center', gap: 10, minHeight: 48 },
+    clockPanel: { ...styles.card, paddingVertical: 12, paddingHorizontal: 16, gap: 10 },
     clockFacePressed: { opacity: 0.72 },
     clockHeader: { gap: 4, width: '100%', maxWidth: 788 },
     clockDateGroup: { flexShrink: 1, gap: 4 },

@@ -213,7 +213,7 @@ function NavigationDock({ page, visible, compact, clean, reveal, navigate, onTog
                 style={({ pressed, focused }) => [local.tab,
                   selected && { backgroundColor: colors.panelRaised, borderColor: colors.signal },
                   focused && { backgroundColor: colors.panelRaised }, pressed && { opacity: 0.6 }]}>
-                <Icon name={icon} size={18} color={selected ? colors.text : colors.muted} />
+                <Icon name={icon} size={24} color={selected ? colors.signal : colors.muted} />
                 {!compact && <Text numberOfLines={1} style={[
                   styles.caption, local.tabLabel, selected && { color: colors.text },
                 ]}>{label}</Text>}
@@ -232,12 +232,10 @@ function NavigationDock({ page, visible, compact, clean, reveal, navigate, onTog
 export default function App() {
   const [mode, setMode] = useState(null);
   const [fontsLoaded, fontError] = useFonts({
-    [fonts.body]: require('../assets/fonts/SpaceGrotesk-Regular.ttf'),
-    [fonts.heading]: require('../assets/fonts/SpaceGrotesk-Medium.ttf'),
+    [fonts.body]: require('../assets/fonts/Inter-Text-Regular.ttf'),
+    [fonts.heading]: require('../assets/fonts/Inter-Display-Light.ttf'),
     [fonts.mono]: require('../assets/fonts/SpaceMono-Regular.ttf'),
     [fonts.display]: require('../assets/fonts/Doto-Clock.ttf'),
-    [fonts.dock]: require('../assets/fonts/Inter-Text-Regular.ttf'),
-    [fonts.dockHeading]: require('../assets/fonts/Inter-Display-Light.ttf'),
   });
   useEffect(() => {
     AsyncStorage.getItem(appearanceKey).then(saved => setMode(saved === 'light' ? 'light' : 'dark'))
@@ -273,6 +271,6 @@ const local = StyleSheet.create({
   tabs: { flex: 1, flexDirection: 'row' },
   tab: { flex: 1, minHeight: 48, padding: 4,
     alignItems: 'center', justifyContent: 'center', gap: 3, borderTopWidth: 2, borderColor: 'transparent' },
-  tabLabel: { fontFamily: fonts.dock, fontSize: 11, letterSpacing: 0.2 },
+  tabLabel: { fontFamily: fonts.body, fontSize: 11, letterSpacing: 0.2 },
   modeButton: { backgroundColor: 'transparent', borderWidth: 0, borderLeftWidth: 1, borderRadius: 0 },
 });

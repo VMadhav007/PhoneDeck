@@ -10,11 +10,6 @@ const rows = 9;
 const chartGrid = dotPath(Array.from({ length: columns * rows }, (_, index) => [
   3 + (index % columns) * 4.5, 47 - Math.floor(index / columns) * 5.5,
 ]));
-const arcPoints = Array.from({ length: 42 }, (_, index) => {
-  const angle = (135 + 270 * index / 41) * Math.PI / 180;
-  return [(34 + 28 * Math.cos(angle)).toFixed(2), (34 + 28 * Math.sin(angle)).toFixed(2)];
-});
-const arcGrid = dotPath(arcPoints);
 const dashPattern = [0.04, 4.6];
 
 export const DotMeter = memo(function DotMeter({ value, height = 6, style, color, trackColor }) {
@@ -53,20 +48,6 @@ export function DotHistory({ samples, max, bars }) {
       <Path d={chartGrid} stroke={colors.line} strokeWidth="2.15" strokeLinecap="round" />
       {measured.length > 0 && <Path d={dotPath(measured)} stroke={colors.muted} strokeWidth="2.4" strokeLinecap="round" />}
       {latest.length > 0 && <Path d={dotPath(latest)} stroke={colors.signal} strokeWidth="3" strokeLinecap="round" />}
-    </Svg>
-  );
-}
-
-export function DotGauge({ value }) {
-  const { colors } = useTheme();
-  const filled = Math.round(unitInterval(value / 100) * arcPoints.length);
-  return (
-    <Svg width="100%" height="100%" viewBox="0 0 68 56">
-      <Path d={arcGrid} stroke={colors.line} strokeWidth="3" strokeLinecap="round" />
-      {filled > 1 && <Path d={dotPath(arcPoints.slice(0, filled - 1))}
-        stroke={colors.muted} strokeWidth="3" strokeLinecap="round" />}
-      {filled > 0 && <Path d={dotPath([arcPoints[filled - 1]])}
-        stroke={colors.signal} strokeWidth="3.5" strokeLinecap="round" />}
     </Svg>
   );
 }

@@ -2,15 +2,15 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send, useFeed } from './bridge';
-import { DotGauge, DotHistory, DotMeter } from './Indicators';
+import { DotHistory, DotMeter } from './Indicators';
 import { Button, fonts, Icon, Message, themes, units, useDeckLayout, useTheme } from './ui';
 
-const shortcutIcons = {
-  Terminal: 'terminal', 'VS Code': 'code', Browser: 'globe', Files: 'folder',
-  Spotify: 'music', Discord: 'message-circle', Snip: 'scissors', 'Task Manager': 'activity',
-  Mute: 'volume-x', 'Screen Off': 'monitor', Lock: 'lock', Settings: 'settings',
-  Notepad: 'file-text', TextEdit: 'edit-3', Calculator: 'hash',
-};
+const shortcutIcons = new Map(Object.entries({
+  Terminal: 'terminal', 'VS Code': 'code', Browser: 'globe', Files: 'folder', Spotify: 'music',
+  Discord: 'message-circle', Snip: 'scissors', 'Task Manager': 'activity', Mute: 'volume-x',
+  'Screen Off': 'monitor', Lock: 'lock', Settings: 'sliders', Notepad: 'file-text', TextEdit: 'edit-3',
+  Calculator: 'hash',
+}));
 
 export const Dock = memo(function Dock({ active, canUpdate }) {
   const { mode, colors, styles } = useTheme();
@@ -20,11 +20,15 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
   const [pending, setPending] = useState('');
   const [message, setMessage] = useState(null);
   const shortcuts = connection.data?.shortcuts || [];
+  const rowCount = Math.min(3, shortcuts.length);
+  const columns = Math.max(1, Math.ceil(shortcuts.length / 3));
   const gridWidth = Math.min(880, Math.max(0, contentWidth - 40));
-  const compact = landscape && fontScale <= 1.15;
-  const minTileWidth = compact ? 84 : 96 * Math.max(1, fontScale);
-  const columns = Math.max(1, Math.min(compact ? 6 : 4, Math.floor((gridWidth + 8) / (minTileWidth + 8))));
   const tileWidth = (gridWidth - (columns - 1) * 8) / columns;
+  const compact = landscape && fontScale <= 1.15;
+  const rows = Array.from({ length: rowCount }, (_, index) => shortcuts.slice(
+    Math.ceil(index * shortcuts.length / rowCount),
+    Math.ceil((index + 1) * shortcuts.length / rowCount),
+  ));
   const connectionLabel = connection.error ? 'Desktop disconnected' : connection.data ? 'Desktop connected' : 'Connecting to desktop';
 
   async function launch(label) {
@@ -51,7 +55,7 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
   return (
     <ScrollView style={local.fill} contentContainerStyle={[styles.content, local.column, compact && local.compactContent]}>
       <View style={[local.dockHeader, compact && local.dockHeaderLandscape]}>
-        <Text accessibilityRole="header" style={[styles.heading, compact && local.compactHeading, local.dockHeading]}>
+        <Text accessibilityRole="header" style={[styles.heading, compact && local.compactHeading]}>
           App Dock
         </Text>
         <View style={local.connection}>
@@ -64,18 +68,23 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
       <Message error>{connection.error}</Message>
       {connection.data && !shortcuts.length && <Message>No desktop shortcuts available.</Message>}
       <View style={local.dockGrid}>
-        {shortcuts.map(({ label, available }) => (
-          <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
-            accessibilityState={{ disabled: !available || Boolean(pending), busy: label === pending }}
-            disabled={!available || Boolean(pending)} onPress={() => open(label)}
-            android_ripple={{ color: colors.ripple, foreground: true }}
-            style={({ pressed }) => [local.shortcut, compact && local.shortcutCompact, { width: tileWidth },
-              !available && local.shortcutDisabled, pressed && local.shortcutPressed]}>
-            <View style={local.shortcutIcon}>
-              <Icon name={shortcutIcons[label] || 'grid'} />
-            </View>
-            <Text style={[local.shortcutLabel, compact && local.shortcutLabelCompact]}>{label === pending ? label + '…' : label}</Text>
-          </Pressable>
+        {rows.map((row, index) => (
+          <View key={index} style={local.dockRow}>
+            {row.map(({ label, available }, column) => (
+              <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
+                accessibilityState={{ disabled: !available || Boolean(pending), busy: label === pending }}
+                disabled={!available || Boolean(pending)} onPress={() => open(label)}
+                android_ripple={{ color: colors.ripple, foreground: true }}
+                style={({ pressed, focused }) => [local.shortcut, compact && local.shortcutCompact, { width: tileWidth },
+                  !available && local.shortcutDisabled, (pressed || focused) && local.shortcutPressed]}>
+                <Icon name={shortcutIcons.get(label) || 'grid'} size={36}
+                  color={(index + column) % 2 === 0 ? colors.signal : colors.muted} />
+                <Text style={[local.shortcutLabel, compact && local.shortcutLabelCompact]}>
+                  {label === pending ? label + '…' : label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         ))}
       </View>
       <Message error={message?.error}>{message?.text}</Message>
@@ -98,7 +107,7 @@ function processMemory(n, partial) {
     : units(n, suffixes[index], scale, 1);
 }
 
-function Metric({ title, icon, value, detail, samples = [], max, bars, percent, stack }) {
+function Metric({ title, icon, value, detail, samples = [], max, bars, stack }) {
   const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
   const scale = max || Math.max(1, ...samples);
@@ -107,7 +116,7 @@ function Metric({ title, icon, value, detail, samples = [], max, bars, percent, 
   return (
     <View style={[local.metric, stack && local.metricStack]}>
       <View style={local.metricHeader}>
-        <Icon name={icon} size={16} color={colors.muted} />
+        <Icon name={icon} size={24} color={colors.signal} />
         <Text style={styles.caption}>{title}</Text>
       </View>
       <View style={local.metricMain}>
@@ -117,7 +126,7 @@ function Metric({ title, icon, value, detail, samples = [], max, bars, percent, 
           {suffix ? <Text style={local.metricUnit} numberOfLines={1}>{suffix.trim()}</Text> : null}
         </View>
         <View style={local.metricPlot} importantForAccessibility="no-hide-descendants">
-          {percent !== undefined ? <DotGauge value={percent} /> : <DotHistory samples={samples} max={scale} bars={bars} />}
+          <DotHistory samples={samples} max={scale} bars={bars} />
         </View>
       </View>
       {description || value === '—' ? <Text style={local.metricDetail}>{description || 'Awaiting reading'}</Text> : null}
@@ -130,17 +139,18 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
   const local = viewStyles[mode];
   const { data, error } = useFeed('/metrics', active, 1000, canUpdate);
   const [history, setHistory] = useState({});
+  const m = data || {};
+  const memoryLoad = Number.isFinite(m.memoryUsed) && Number.isFinite(m.memoryTotal) && m.memoryTotal > 0
+    ? 100 * m.memoryUsed / m.memoryTotal : null;
 
   useEffect(() => {
     if (!data) return;
-    const samples = { cpu: data.cpu, gpu: data.gpu, net: data.download };
+    const samples = { cpu: data.cpu, gpu: data.gpu, memory: memoryLoad, net: data.download };
     setHistory(previous => Object.fromEntries(Object.entries(samples).map(([key, value]) => [
       key, Number.isFinite(value) ? [...(previous[key] || []).slice(-39), value] : [],
     ])));
-  }, [data]);
+  }, [data, memoryLoad]);
 
-  const m = data || {};
-  const percent = 100 * m.memoryUsed / m.memoryTotal;
   const { contentWidth, fontScale } = useDeckLayout();
   const stack = contentWidth < 440 || fontScale >= 1.35;
   return (
@@ -155,9 +165,10 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
           detail={[m.gpuAwake && 'Awake', m.gpuMHz != null && units(m.gpuMHz, ' MHz'),
             m.gpuTemp != null && units(m.gpuTemp, ' °C', 1000), m.gpuWatts != null && units(m.gpuWatts, ' W', 1, 1)]}
           samples={history.gpu || []} max={100} />
-        <Metric stack={stack} title="Memory" icon="server" value={memory(m.memoryUsed)}
-          detail={[m.memoryTotal != null && units(m.memoryTotal, ' GB total', 1e9, 1),
-            Number.isFinite(percent) && units(percent, '%')]} percent={Number.isFinite(percent) ? percent : 0} />
+        <Metric stack={stack} title="Memory" icon="server" value={units(memoryLoad, '%')} bars
+          detail={[Number.isFinite(m.memoryUsed) && memory(m.memoryUsed) + ' used',
+            Number.isFinite(m.memoryTotal) && memory(m.memoryTotal) + ' total']}
+          samples={history.memory || []} max={100} />
         <Metric stack={stack} title="Download" icon="wifi" value={rate(m.download)}
           detail={[m.upload != null && 'Upload ' + rate(m.upload)]} samples={history.net || []} />
       </View>
@@ -358,25 +369,21 @@ function makeViewStyles({ colors, styles }) {
     compactHeading: { fontSize: 32, lineHeight: 36, letterSpacing: -1.2 },
     dockHeader: { gap: 8, paddingTop: 12, paddingBottom: 12 },
     dockHeaderLandscape: { ...styles.split, flexWrap: 'wrap', paddingTop: 0, paddingBottom: 4 },
-    dockHeading: { fontFamily: fonts.dockHeading, letterSpacing: -0.8 },
-    dockStatus: { ...styles.caption, fontFamily: fonts.dock, letterSpacing: 0.45 },
+    dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45 },
     connection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    dockGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    shortcut: { minHeight: 84, alignItems: 'flex-start', justifyContent: 'space-between', gap: 8,
-      padding: 10, backgroundColor: colors.panel, borderColor: colors.line,
-      borderWidth: 1, borderRadius: 6, overflow: 'hidden' },
+    dockGrid: { gap: 8 },
+    dockRow: { flexDirection: 'row', gap: 8 },
+    shortcut: { ...styles.card, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 6,
+      padding: 10, overflow: 'hidden' },
     shortcutCompact: { minHeight: 78, padding: 8, gap: 4 },
-    shortcutIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center',
-      borderRadius: 6, backgroundColor: colors.panelRaised },
-    shortcutLabel: { ...styles.label, fontFamily: fonts.dock, fontSize: 15 },
+    shortcutLabel: { ...styles.label, fontFamily: fonts.body, fontSize: 15, textAlign: 'center' },
     shortcutLabelCompact: { fontSize: 14 },
     shortcutDisabled: { opacity: 0.48 },
     shortcutPressed: { borderColor: colors.outline, backgroundColor: colors.panelRaised },
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     metricsStack: { alignItems: 'stretch', flexDirection: 'column' },
-    metric: { width: '46%', flexGrow: 1, minWidth: 0, minHeight: 126,
-      backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 12, gap: 5, padding: 12 },
+    metric: { ...styles.card, width: '46%', flexGrow: 1, minWidth: 0, minHeight: 126, gap: 5, padding: 12 },
     metricStack: { width: '100%', flexGrow: 0 },
     metricHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     metricMain: { flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: 8 },
@@ -397,10 +404,10 @@ function makeViewStyles({ colors, styles }) {
     sortButtonSelected: { backgroundColor: colors.panelRaised, borderColor: colors.signal },
     sortLabel: { ...styles.caption, color: colors.text },
     sortLabelSelected: { color: colors.signal },
-    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 16 },
+    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 28, gap: 6 },
     processGridRow: { flexDirection: 'row', gap: 12 },
-    processTile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56,
-      paddingHorizontal: 4, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+    processTile: { ...styles.card, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56,
+      paddingHorizontal: 10, paddingVertical: 8, overflow: 'hidden' },
     processTilePressed: { backgroundColor: colors.panelRaised },
     processIdentity: { flex: 1, minWidth: 0, gap: 6 },
     processName: { ...styles.label, includeFontPadding: false },
