@@ -6,16 +6,16 @@ import { useDeckLayout, useTheme } from './ui';
 
 const batchSize = 16;
 const frameMs = 1000 / 60;
-const pointerGain = 1.8;
+const pointerGain = 2.6;
 const clickAreaTop = 0.78;
-const padAspectRatio = 1.6;
+const padAspectRatio = 2;
 const bound = value => Math.round(Math.max(-1600, Math.min(1600, value)) * 10) / 10;
 const untilNextFrame = lastSent => Math.max(0, frameMs - (performance.now() - lastSent));
 
 export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
   const { colors, styles } = useTheme();
   const { contentWidth, height } = useDeckLayout();
-  const padWidth = Math.max(96, Math.min(500, contentWidth - 40, (height - 124) * padAspectRatio));
+  const padWidth = Math.max(96, Math.min(620, contentWidth - 40, (height - 116) * padAspectRatio));
   const padHeight = padWidth / padAspectRatio;
   const connection = useFeed('/connection', active, 2500, canUpdate);
   const token = connection.data?.mouse === null && active ? connection.data.token : null;
@@ -212,7 +212,8 @@ export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
           onResponderMove={moveTouch}
           onResponderRelease={() => endTouch(false)}
           onResponderTerminate={() => endTouch(true)}
-          style={[local.pad, { width: padWidth, height: padHeight, borderColor: colors.signal },
+          style={[local.pad, { width: padWidth, height: padHeight,
+            backgroundColor: colors.panelRaised, borderColor: colors.signal },
             !token && local.disabled]}>
           <PixelGrid id="mouse-dots" color={colors.muted} spacing={16} radius={1.2}
             style={[local.dots, touching && local.touching]} />

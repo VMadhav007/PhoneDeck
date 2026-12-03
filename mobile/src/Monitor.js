@@ -35,9 +35,9 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
   const shownBrightness = preview ?? brightness;
   const locked = monitor && mode !== 'standard' && mode !== 'custom';
   const problem = !busy && (error || feedError);
-  const status = problem ||
-    (!monitor ? 'Reading monitor…' : mode === 'unknown' ? 'Unknown game mode' : '');
-  const applying = active && Boolean(busy);
+  const status = problem || (mode === 'unknown' ? 'Unknown game mode' : '');
+  const loadingLabel = busy || (!monitor && !problem ? 'Reading monitor…' : '');
+  const showLoader = active && Boolean(loadingLabel);
   const releaseSlider = useCallback(() => {
     setSwipeEnabled(true);
     setPreview(null);
@@ -69,8 +69,8 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
     <View style={local.page}>
       <View style={[styles.frame, styles.content, local.content, compact && local.compactContent,
         short && local.shortContent]}
-        pointerEvents={applying ? 'none' : 'auto'}
-        importantForAccessibility={applying ? 'no-hide-descendants' : 'auto'}>
+        pointerEvents={showLoader ? 'none' : 'auto'}
+        importantForAccessibility={showLoader ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.split}>
           <Text accessibilityRole="header" style={[styles.heading, local.heading]}>Monitor</Text>
           <View style={local.headerSide}>
@@ -86,23 +86,24 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
           </View>
         </View>
         <View style={local.modeGrid}>
-          {rows.map((row, rowIndex) => (
+          {rows.map(row => (
             <View key={row[0][0]} style={local.modeRow}>
-              {row.map(([id, label, icon], columnIndex) => {
+              {row.map(([id, label, icon]) => {
                 const selected = mode === id;
-                const accent = selected || (rowIndex + columnIndex) % 2 === 0;
+                const color = selected ? colors.signal : colors.muted;
                 return (
                   <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
                     accessibilityState={{ selected, disabled: !profilesEnabled }}
                     disabled={!profilesEnabled} android_ripple={{ color: colors.ripple, foreground: true }}
                     style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
                       local.modeTile, (pressed || focused) && styles.dockTilePressed,
-                      !profilesEnabled && !busy && local.disabled]}
+                      !profilesEnabled && !showLoader && local.disabled]}
                     onPress={() => {
                       if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
                     }}>
-                    <Icon name={icon} size={compact ? 22 : 36} color={accent ? colors.signal : colors.muted} />
-                    <Text numberOfLines={2} style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact]}>
+                    <Icon name={icon} size={compact ? 22 : 36} color={color} />
+                    <Text numberOfLines={2}
+                      style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
                       {label}
                     </Text>
                     {selected && <PixelUnderline style={local.modeIndicator} />}
@@ -123,7 +124,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
                 <Text style={styles.caption}>{locked ? 'Locked' : 'Unavailable'}</Text>
               )}
             </View>
-            <View style={[local.sliderArea, !brightnessEnabled && !busy && local.disabled]}
+            <View style={[local.sliderArea, !brightnessEnabled && !showLoader && local.disabled]}
               onTouchStart={brightnessEnabled ? () => setSwipeEnabled(false) : undefined}
               onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={releaseSlider}>
               <Slider accessibilityLabel="Monitor brightness"
@@ -153,9 +154,9 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
           )}
         </View>
       </View>
-      {applying && (
+      {showLoader && (
         <View style={local.loaderOverlay} accessible accessibilityRole="progressbar"
-          accessibilityLabel={busy} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
+          accessibilityLabel={loadingLabel} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
           <HexSpinner color={colors.signal} reduceMotion={reduceMotion} />
         </View>
       )}

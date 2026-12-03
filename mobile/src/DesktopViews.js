@@ -3,7 +3,7 @@ import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send, useFeed } from './bridge';
 import { DotHistory, DotMeter } from './Indicators';
-import { Button, fonts, Icon, Message, themes, units, useDeckLayout, useTheme } from './ui';
+import { Button, fonts, Icon, Message, PixelUnderline, themes, units, useDeckLayout, useTheme } from './ui';
 
 const shortcutIcons = new Map(Object.entries({
   Terminal: 'terminal', 'VS Code': 'code', Browser: 'globe', Files: 'folder', Spotify: 'music',
@@ -165,7 +165,7 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
           detail={[m.gpuAwake && 'Awake', m.gpuMHz != null && units(m.gpuMHz, ' MHz'),
             m.gpuTemp != null && units(m.gpuTemp, ' °C', 1000), m.gpuWatts != null && units(m.gpuWatts, ' W', 1, 1)]}
           samples={history.gpu || []} max={100} />
-        <Metric stack={stack} title="Memory" icon="server" value={units(memoryLoad, '%')} bars
+        <Metric stack={stack} title="Memory" icon="server" value={units(memoryLoad, '%')}
           detail={[Number.isFinite(m.memoryUsed) && memory(m.memoryUsed) + ' used',
             Number.isFinite(m.memoryTotal) && memory(m.memoryTotal) + ' total']}
           samples={history.memory || []} max={100} />
@@ -190,37 +190,49 @@ function rankProcesses(groups, metric, columns) {
   return { rows, peak: ranked[0]?.[metric] || 1 };
 }
 
-const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, compact, onOpen }) {
-  const { mode, colors } = useTheme();
+const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, metric, compact, onOpen }) {
+  const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
   return (
     <Pressable accessibilityRole="button"
       accessibilityLabel={`${name}, ${count} ${count === 1 ? 'process' : 'processes'}, CPU ${cpu}, memory ${ram}`}
-      style={({ pressed }) => [local.processTile, pressed && local.processTilePressed]}
+      android_ripple={{ color: colors.ripple, foreground: true }}
+      style={({ pressed, focused }) => [styles.dockTile, local.processTile,
+        (pressed || focused) && styles.dockTilePressed]}
       onPress={() => onOpen(name)}>
       <View style={local.processIdentity}>
         <Text numberOfLines={1} style={local.processName}>
           {name}{count > 1 && (!compact || name.length <= 5) && <Text style={local.processCount}>  ×{count}</Text>}
         </Text>
-        <DotMeter value={usage} color={colors.muted} />
+        <DotMeter value={usage} color={colors.signal} />
       </View>
       <View style={local.processStats}>
-        <Text style={local.processCPU}>{cpu}</Text>
-        <Text style={local.processRAM}>{ram}</Text>
+        <View style={local.processReading}>
+          <Text style={local.processUnit}>CPU</Text>
+          <Text style={[local.processValue, metric === 'cpu' && local.activeProcessValue]}>{cpu}</Text>
+        </View>
+        <View style={local.processReading}>
+          <Text style={local.processUnit}>RAM</Text>
+          <Text style={[local.processValue, metric === 'ram' && local.activeProcessValue]}>{ram}</Text>
+        </View>
       </View>
     </Pressable>
   );
 });
 
-function ProcessSort({ label, selected, disabled = false, onPress }) {
-  const { mode } = useTheme();
+function ProcessSort({ label, icon, selected, disabled = false, onPress }) {
+  const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
+  const color = selected ? colors.signal : colors.muted;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={'Sort by ' + label}
       accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [local.sortButton, selected && local.sortButtonSelected,
-        disabled ? { opacity: 0.45 } : pressed && { opacity: 0.72 }]}>
-      <Text style={[local.sortLabel, selected && local.sortLabelSelected]}>{label}</Text>
+      android_ripple={{ color: colors.ripple, foreground: true }}
+      style={({ pressed, focused }) => [styles.dockTile, local.sortButton,
+        (pressed || focused) && styles.dockTilePressed, disabled && local.shortcutDisabled]}>
+      <Icon name={icon} size={18} color={color} />
+      <Text style={[styles.dockTileLabelCompact, local.sortLabel, { color }]}>{label}</Text>
+      {selected && <PixelUnderline style={local.sortIndicator} />}
     </Pressable>
   );
 }
@@ -264,7 +276,8 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
       {item.groups.map(group => (
         <ProcessTile key={group.name} name={group.name} count={group.members.length}
           cpu={units(group.cpu, '%', 1, 1)} ram={formatRam(group)}
-          usage={Math.round(100 * (group[activeSort] || 0) / peak)} compact={compact} onOpen={openGroup} />
+          usage={Math.round(100 * (group[activeSort] || 0) / peak)} metric={activeSort}
+          compact={compact} onOpen={openGroup} />
       ))}
       {item.groups.length < columns && <View style={local.fill} />}
     </View>
@@ -304,18 +317,19 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
   }
 
   return (
-    <View style={local.fill}>
+    <View style={[styles.frame, local.column]}>
       <View style={local.processToolbar}>
         <View style={local.processHeading}>
-          <Text accessibilityRole="header" style={styles.heading}>Processes</Text>
-          <Text style={local.processSummary}>
+          <Text accessibilityRole="header" style={[styles.heading, local.compactHeading]}>Processes</Text>
+          <Text style={[local.processSummary, error && local.processSummaryError]}>
             {error ? 'Readings unavailable' : summary}
           </Text>
           {data && !hasCurrentRam && <Text style={local.processSummary}>Restart the desktop bridge for RAM readings.</Text>}
         </View>
         <View style={local.sortGroup}>
-          <ProcessSort label="CPU" selected={activeSort === 'cpu'} onPress={() => changeSort('cpu')} />
-          <ProcessSort label="RAM" selected={activeSort === 'ram'} disabled={!hasCurrentRam} onPress={() => changeSort('ram')} />
+          <ProcessSort label="CPU" icon="cpu" selected={activeSort === 'cpu'} onPress={() => changeSort('cpu')} />
+          <ProcessSort label="RAM" icon="server" selected={activeSort === 'ram'} disabled={!hasCurrentRam}
+            onPress={() => changeSort('ram')} />
         </View>
       </View>
       <FlatList ref={processList} data={rows} keyExtractor={item => item.rank}
@@ -328,7 +342,8 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
           <View style={styles.frame}>
             <View style={styles.content}>
               <View style={styles.split}>
-                <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]}>{selected}</Text>
+                <Text accessibilityRole="header" numberOfLines={2}
+                  style={[styles.heading, local.compactHeading, local.fill]}>{selected}</Text>
                 <Button label="Close process details" icon="x" iconOnly disabled={ending} onPress={() => setSelected('')} />
               </View>
               <Message error={Boolean(error)}>
@@ -348,7 +363,7 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
                 <View style={[styles.card, styles.split]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.label} numberOfLines={contentWidth < 450 ? 2 : 1}>{item.name}</Text>
-                    <Text style={styles.muted}>PID {item.pid} · {units(item.cpu, '%', 1, 1)} CPU · {formatRam(item)} RAM</Text>
+                    <Text style={styles.caption}>PID {item.pid} · {units(item.cpu, '%', 1, 1)} CPU · {formatRam(item)} RAM</Text>
                   </View>
                   <Button label="End" icon="stop-circle" danger disabled={ending || !item.endable}
                     onPress={() => confirm([item], false)} />
@@ -390,26 +405,27 @@ function makeViewStyles({ colors, styles }) {
     metricDetail: { ...styles.muted, fontSize: 13 },
     metricPlot: { width: '42%', height: 58 },
     list: { paddingHorizontal: 20, paddingBottom: 20, gap: 8 },
-    processToolbar: { ...styles.split, flexWrap: 'wrap', padding: processGridPadding },
+    processToolbar: { ...styles.split, flexWrap: 'wrap', paddingHorizontal: processGridPadding,
+      paddingVertical: 12 },
     processHeading: { flexGrow: 1, flexShrink: 1, gap: 4 },
-    processSummary: { ...styles.muted, fontSize: 14 },
-    sortGroup: { flexDirection: 'row', gap: 4, alignSelf: 'flex-start' },
-    sortButton: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center',
-      paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: colors.outline },
-    sortButtonSelected: { backgroundColor: colors.panelRaised, borderColor: colors.signal },
-    sortLabel: { ...styles.caption, color: colors.text },
-    sortLabelSelected: { color: colors.signal },
-    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 28, gap: 6 },
-    processGridRow: { flexDirection: 'row', gap: 12 },
-    processTile: { ...styles.card, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56,
-      paddingHorizontal: 10, paddingVertical: 8, overflow: 'hidden' },
-    processTilePressed: { backgroundColor: colors.panelRaised },
+    processSummary: { ...styles.caption, fontFamily: fonts.body, fontSize: 13, textTransform: 'none' },
+    processSummaryError: { color: colors.danger },
+    sortGroup: { flexDirection: 'row', gap: 6 },
+    sortButton: { minHeight: 48, minWidth: 60, paddingTop: 4, paddingBottom: 7, gap: 2 },
+    sortLabel: { fontFamily: fonts.mono },
+    sortIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
+    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 62, gap: 8 },
+    processGridRow: { flexDirection: 'row', gap: 8 },
+    processTile: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 12, minHeight: 60,
+      paddingHorizontal: 12, paddingVertical: 8 },
     processIdentity: { flex: 1, minWidth: 0, gap: 6 },
     processName: { ...styles.label, includeFontPadding: false },
     processCount: { ...styles.caption },
-    processStats: { minWidth: 56, alignItems: 'flex-end', gap: 2 },
-    processCPU: { ...styles.readout, fontSize: 13, includeFontPadding: false },
-    processRAM: { ...styles.caption, includeFontPadding: false },
+    processStats: { minWidth: 86, gap: 4 },
+    processReading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 },
+    processUnit: { ...styles.caption, fontSize: 10, includeFontPadding: false },
+    processValue: { ...styles.readout, fontSize: 12, color: colors.muted, includeFontPadding: false },
+    activeProcessValue: { color: colors.signal },
   });
 }
 
