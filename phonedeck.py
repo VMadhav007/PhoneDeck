@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from usb import METRO_PORT, run_usb
+from usb import METRO_PORT, maintain_usb_forward, run_usb
 
 # Each entry is a button label followed by the desktop command and its arguments.
 radio_settings = {}
@@ -260,7 +260,8 @@ def main():
         if args.usb:
             run_usb(server, production=args.production, metro_port=args.metro_port, clear=args.clear)
         else:
-            server.serve_forever()
+            with maintain_usb_forward(server.server_port):
+                server.serve_forever()
 
 
 if __name__ == "__main__":

@@ -2,6 +2,16 @@
 
 PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, Mouse turns your phone into a trackpad, and Clock provides a customizable fullscreen display.
 
+### Connect the installed app to your PC
+
+Enable USB debugging on the phone, connect it with a USB data cable, and accept the debugging prompt. Run these commands on the PC from the PhoneDeck repository root as your normal desktop user.
+
+```sh
+python3 phonedeck.py
+```
+
+Leave the bridge running and open PhoneDeck from the phone's launcher. With Android Platform Tools (`adb`) installed on the PC, the bridge automatically sets up the USB connection and restores it a few seconds after you replug the cable. If it does not connect, check that `adb devices` shows one USB phone as `device`. Keep the bridge on port 8765 for this APK configuration.
+
 ## Develop on Android over USB
 
 Use Node.js 22.13 or later from the Node 22 LTS line, Python 3, and Android Platform Tools (`adb`) on the PC. Install [Expo Go for SDK 58](https://expo.dev/go) on the phone. Enable USB debugging, connect with a data cable, and accept the phone's USB debugging prompt. Run these commands from the repository root in your Linux desktop session:

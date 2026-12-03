@@ -2,15 +2,46 @@
 
 import os
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.request import urlopen
 
 METRO_PORT = 8081
 ADB = ["adb", "-d"]
+
+
+@contextmanager
+def maintain_usb_forward(port):
+    endpoint = f"tcp:{port}"
+    stopped = Event()
+
+    def watch():
+        while not stopped.is_set():
+            try:
+                mappings = subprocess.run([*ADB, "reverse", "--list"], capture_output=True,
+                                          text=True, timeout=3)
+                if mappings.returncode == 0 and not any(
+                    row.split()[-2:-1] == [endpoint] for row in mappings.stdout.splitlines()
+                ) and not stopped.is_set():
+                    subprocess.run([*ADB, "reverse", "--no-rebind", endpoint, endpoint],
+                                   capture_output=True, timeout=3)
+            except FileNotFoundError:
+                print("Install adb to enable automatic USB connection.", flush=True)
+                return
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            stopped.wait(2)
+
+    worker = Thread(target=watch, daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        worker.join()
 
 
 def metro_ready(port):
