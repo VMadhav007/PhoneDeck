@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { View } from 'react-native';
-import Svg, { Line, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, Path, Pattern, Rect } from 'react-native-svg';
 import { useTheme } from './ui';
 
 const unitInterval = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -11,6 +11,21 @@ const chartGrid = dotPath(Array.from({ length: columns * rows }, (_, index) => [
   3 + (index % columns) * 4.5, 47 - Math.floor(index / columns) * 5.5,
 ]));
 const dashPattern = [0.04, 4.6];
+
+export function PixelGrid({ id, color, spacing, radius, style }) {
+  return (
+    <View pointerEvents="none" style={style} importantForAccessibility="no-hide-descendants">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <Pattern id={id} width={spacing} height={spacing} patternUnits="userSpaceOnUse">
+            <Circle cx={spacing / 2} cy={spacing / 2} r={radius} fill={color} />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
 
 export const DotMeter = memo(function DotMeter({ value, height = 6, style, color, trackColor }) {
   const { colors } = useTheme();

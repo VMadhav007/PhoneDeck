@@ -1,20 +1,25 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
+import HexSpinner from './HexSpinner';
 import { send, useFeed } from './bridge';
-import { Button, Message, units, useDeckLayout, useTheme } from './ui';
+import { fonts, Icon, PixelUnderline, units, useDeckLayout, useTheme } from './ui';
 
-const modes = [
-  ['standard', 'Standard'], ['fps1', 'FPS1'], ['fps2', 'FPS2'], ['racing', 'Racing'],
-  ['rts', 'RTS'], ['game1', 'Game 1'], ['game2', 'Game 2'],
+const modeRows = [
+  [['standard', 'Standard', 'monitor'], ['fps1', 'FPS1', 'hash'], ['fps2', 'FPS2', 'hash'], ['racing', 'Racing', 'play']],
+  [['rts', 'RTS', 'layers'], ['game1', 'Game 1', 'grid'], ['game2', 'Game 2', 'grid'], ['custom', 'Custom FPS2', 'sliders']],
 ];
+const singleModeRow = [modeRows.flat()];
 
-export default memo(function Monitor({ active, canUpdate, setSwipeEnabled }) {
+export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduceMotion }) {
   const { colors, styles } = useTheme();
-  const { contentWidth, fontScale } = useDeckLayout();
-  const wide = contentWidth >= 660 && fontScale <= 1.25;
+  const { contentWidth, fontScale, height } = useDeckLayout();
+  const inlineReadings = contentWidth >= 560 && fontScale <= 1.3;
+  const compact = height < 360 || (height < 410 && !inlineReadings);
+  const short = height < 300;
+  const rows = short && contentWidth >= 620 && fontScale <= 1.25 ? singleModeRow : modeRows;
   const pending = useRef(false);
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState(null);
   const [preview, setPreview] = useState(null);
   const [updated, setUpdated] = useState(null);
   const [error, setError] = useState('');
@@ -28,6 +33,11 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled }) {
   const brightnessEnabled = Boolean(active && monitor?.brightnessEnabled && !busy);
   const profilesEnabled = Boolean(active && monitor && !busy && preview === null);
   const shownBrightness = preview ?? brightness;
+  const locked = monitor && mode !== 'standard' && mode !== 'custom';
+  const problem = !busy && (error || feedError);
+  const status = problem ||
+    (!monitor ? 'Reading monitor…' : mode === 'unknown' ? 'Unknown game mode' : '');
+  const applying = active && Boolean(busy);
   const releaseSlider = useCallback(() => {
     setSwipeEnabled(true);
     setPreview(null);
@@ -50,88 +60,134 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled }) {
       setError(failure.message);
     } finally {
       pending.current = false;
-      setBusy('');
+      setBusy(null);
       refresh();
     }
   }
 
   return (
-    <ScrollView style={styles.frame} contentContainerStyle={[styles.content, local.content]}>
-      <View style={local.header}>
-        <Text accessibilityRole="header" style={styles.heading}>Monitor</Text>
-        <Text style={styles.muted}>Lenovo Legion R24e</Text>
-      </View>
-      <View style={[local.layout, wide && local.columns]}>
-        <View style={[styles.card, wide && local.profilesColumn]}>
-          <Text accessibilityRole="header" style={styles.label}>Game mode</Text>
-          <View style={styles.row}>
-            {modes.map(([id, label]) => (
-              <Button key={id} label={label} selected={mode === id} disabled={!profilesEnabled}
-                onPress={() => {
-                  if (mode !== id || id === 'standard') command('mode', id, 'Switching to ' + label + '…');
-                }} />
-            ))}
-          </View>
-          <View style={[local.custom, { borderColor: colors.line }]}>
-            <Button label="Custom FPS2" selected={mode === 'custom'} disabled={!profilesEnabled}
-              onPress={() => { if (mode !== 'custom') command('mode', 'custom', 'Copying FPS2 picture settings…'); }} />
-            <Text style={[styles.muted, local.detail]}>FPS2 picture settings with Standard brightness control.</Text>
+    <View style={local.page}>
+      <View style={[styles.frame, styles.content, local.content, compact && local.compactContent,
+        short && local.shortContent]}
+        pointerEvents={applying ? 'none' : 'auto'}
+        importantForAccessibility={applying ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.split}>
+          <Text accessibilityRole="header" style={[styles.heading, local.heading]}>Monitor</Text>
+          <View style={local.headerSide}>
+            {!!status && (
+              <Text accessibilityLiveRegion="polite" numberOfLines={2}
+                accessibilityRole={problem ? 'button' : undefined}
+                accessibilityHint={problem ? 'Show the full error' : undefined}
+                onPress={problem ? () => Alert.alert('Monitor', problem) : undefined}
+                style={[problem ? styles.error : styles.caption, local.status]}>
+                {status}
+              </Text>
+            )}
           </View>
         </View>
-        <View style={[styles.card, wide && local.brightnessColumn]}>
-          <View style={styles.split}>
-            <Text accessibilityRole="header" style={styles.label}>Brightness</Text>
-            <Text style={[styles.readout, local.value]}>
+        <View style={local.modeGrid}>
+          {rows.map((row, rowIndex) => (
+            <View key={row[0][0]} style={local.modeRow}>
+              {row.map(([id, label, icon], columnIndex) => {
+                const selected = mode === id;
+                const accent = selected || (rowIndex + columnIndex) % 2 === 0;
+                return (
+                  <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
+                    accessibilityState={{ selected, disabled: !profilesEnabled }}
+                    disabled={!profilesEnabled} android_ripple={{ color: colors.ripple, foreground: true }}
+                    style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
+                      local.modeTile, (pressed || focused) && styles.dockTilePressed,
+                      !profilesEnabled && !busy && local.disabled]}
+                    onPress={() => {
+                      if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
+                    }}>
+                    <Icon name={icon} size={compact ? 22 : 36} color={accent ? colors.signal : colors.muted} />
+                    <Text numberOfLines={2} style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact]}>
+                      {label}
+                    </Text>
+                    {selected && <PixelUnderline style={local.modeIndicator} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+        <View style={[styles.card, local.brightnessCard, inlineReadings && local.brightnessInline]}>
+          <View style={[styles.split, inlineReadings && local.brightnessControl]}>
+            <View style={local.brightnessHeading}>
+              <View style={local.brightnessLabel}>
+                <Icon name="sun" size={18} color={colors.signal} />
+                <Text accessibilityRole="header" style={[styles.caption, local.cardTitle]}>Brightness</Text>
+              </View>
+              {monitor && !monitor.brightnessEnabled && (
+                <Text style={styles.caption}>{locked ? 'Locked' : 'Unavailable'}</Text>
+              )}
+            </View>
+            <View style={[local.sliderArea, !brightnessEnabled && !busy && local.disabled]}
+              onTouchStart={brightnessEnabled ? () => setSwipeEnabled(false) : undefined}
+              onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={releaseSlider}>
+              <Slider accessibilityLabel="Monitor brightness"
+                accessibilityHint={locked ? 'Select Standard or Custom FPS2 to adjust brightness' : undefined}
+                disabled={!brightnessEnabled}
+                value={brightness ?? 0} minimumValue={0} maximumValue={maximum} step={1}
+                minimumTrackTintColor={colors.signal} maximumTrackTintColor={colors.outline}
+                thumbTintColor={brightnessEnabled ? colors.signal : colors.muted}
+                onSlidingStart={setPreview} onValueChange={value => {
+                  setPreview(current => current === null ? null : value);
+                }} onSlidingComplete={value => {
+                  releaseSlider();
+                  if (brightnessEnabled && value !== brightness) {
+                    command('brightness', value, 'Setting brightness…');
+                  }
+                }} style={[local.slider, compact && local.compactSlider]} />
+            </View>
+            <Text style={[styles.readout, local.value]} adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.75}>
               {units(shownBrightness, '%', maximum / 100)}
             </Text>
           </View>
-          <View style={!brightnessEnabled && local.disabled}
-            onTouchStart={brightnessEnabled ? () => setSwipeEnabled(false) : undefined}
-            onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={releaseSlider}>
-            <Slider accessibilityLabel="Monitor brightness" disabled={!brightnessEnabled}
-              value={brightness ?? 0} minimumValue={0} maximumValue={maximum} step={1}
-              minimumTrackTintColor={colors.signal} maximumTrackTintColor={colors.outline}
-              thumbTintColor={brightnessEnabled ? colors.signal : colors.muted}
-              onSlidingStart={setPreview} onValueChange={value => {
-                setPreview(current => current === null ? null : value);
-              }} onSlidingComplete={value => {
-                releaseSlider();
-                if (brightnessEnabled && value !== brightness) {
-                  command('brightness', value, 'Setting brightness…');
-                }
-              }} style={local.slider} />
-          </View>
-          <Text style={[styles.muted, local.detail]}>
-            {monitor && mode !== 'standard' && mode !== 'custom' ? 'Locked in this game mode.' :
-              monitor && !monitor.brightnessEnabled ? 'Brightness control is unavailable.' :
-                'Adjustable in Standard and Custom FPS2.'}
-          </Text>
           {monitor && (
-            <View style={[styles.row, local.picture, { borderColor: colors.line }]}>
+            <View style={[styles.row, local.readings, inlineReadings && local.readingsInline]}>
               <Text style={styles.caption}>Contrast {monitor.contrast ?? '—'}</Text>
               <Text style={styles.caption}>Gamma {monitor.gamma ?? '—'}</Text>
             </View>
           )}
         </View>
       </View>
-      <Message error={Boolean(!busy && (error || feedError))}>
-        {busy || error || feedError || (!monitor ? 'Reading monitor…' : mode === 'unknown' ? 'Unknown game mode.' : '')}
-      </Message>
-    </ScrollView>
+      {applying && (
+        <View style={local.loaderOverlay} accessible accessibilityRole="progressbar"
+          accessibilityLabel={busy} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
+          <HexSpinner color={colors.signal} reduceMotion={reduceMotion} />
+        </View>
+      )}
+    </View>
   );
 });
 
 const local = StyleSheet.create({
-  content: { paddingBottom: 88 },
-  header: { gap: 2 },
-  layout: { gap: 12 },
-  columns: { flexDirection: 'row', alignItems: 'flex-start' },
-  profilesColumn: { flex: 1.4 },
-  brightnessColumn: { flex: 1 },
-  custom: { alignItems: 'flex-start', borderTopWidth: 1, paddingTop: 12, gap: 8 },
-  detail: { fontSize: 14 },
-  value: { fontSize: 25 },
+  page: { width: '100%', height: '100%' },
+  content: { maxWidth: 920, paddingTop: 12, paddingBottom: 60, gap: 8 },
+  compactContent: { paddingHorizontal: 12 },
+  shortContent: { paddingTop: 4, gap: 6 },
+  headerSide: { flex: 1, minWidth: 0 },
+  heading: { fontSize: 32, lineHeight: 36 },
+  status: { textAlign: 'right', fontSize: 13 },
+  modeGrid: { gap: 8 },
+  modeRow: { flexDirection: 'row', gap: 8 },
+  modeTile: { flex: 1, minWidth: 0, paddingHorizontal: 4 },
+  compactTile: { minHeight: 54, paddingTop: 4, paddingBottom: 8, gap: 2 },
+  modeIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
+  brightnessCard: { marginTop: 'auto', paddingHorizontal: 12, paddingVertical: 5, gap: 4 },
+  brightnessInline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brightnessControl: { flex: 1, minWidth: 0 },
+  brightnessHeading: { gap: 2 },
+  brightnessLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cardTitle: { fontFamily: fonts.display },
+  value: { fontFamily: fonts.display, fontSize: 24, includeFontPadding: false },
+  loaderOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.32)' },
   slider: { height: 48 },
+  compactSlider: { height: 44 },
+  sliderArea: { flex: 1, minWidth: 0 },
   disabled: { opacity: 0.48 },
-  picture: { borderTopWidth: 1, paddingTop: 12, columnGap: 14 },
+  readings: { justifyContent: 'flex-end' },
+  readingsInline: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
 });

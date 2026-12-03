@@ -168,7 +168,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
         style={({ pressed }) => [local.clockFace, !hideControls && local.clockPanel, pressed && local.clockFacePressed]}>
         {!hideControls && <View style={[styles.split, local.clockHeader]}>
           <View style={local.clockDateGroup}>
-            <Text style={styles.caption}>Local time</Text>
+            <Text style={[styles.caption, local.pixelCaption]}>Local time</Text>
             <Text style={styles.label}>{dateFormat.format(date)}</Text>
           </View>
           {period ? <Text style={[styles.caption, { color: ink }]}>{period}</Text> : null}
@@ -208,7 +208,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
                 <Button label="Close clock controls" icon="x" iconOnly onPress={() => setSettings(false)} />
               </View>
               <View style={styles.card}>
-                <Text accessibilityRole="header" style={styles.label}>Display</Text>
+                <Text accessibilityRole="header" style={styles.subheading}>Display</Text>
                 <PreferenceSwitch label="24-hour time" value={prefs.military} onChange={v => preference('military', v)} />
                 <PreferenceSwitch label="Show seconds" value={prefs.seconds} onChange={v => preference('seconds', v)} />
                 <PreferenceSlider label="Clock brightness" value={prefs.light} minimumValue={0.25}
@@ -216,7 +216,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
                 <PreferenceSlider label="Alert volume" value={prefs.volume} onChange={v => preference('volume', v)} />
               </View>
               <View style={styles.card}>
-                <Text accessibilityRole="header" style={styles.label}>Clock color</Text>
+                <Text accessibilityRole="header" style={styles.subheading}>Clock color</Text>
                 <View style={styles.row}>
                   {Object.entries(palette).map(([name, color]) => (
                     <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
@@ -230,7 +230,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
                 </View>
               </View>
               <View style={styles.card}>
-                <Text style={styles.label}>Alarm</Text>
+                <Text accessibilityRole="header" style={styles.subheading}>Alarm</Text>
                 <View style={styles.row}>
                   <Button label={alarm ? 'Cancel alarm' : 'Set alarm'} icon="bell" onPress={toggleAlarm} />
                   {alarm ? <Text style={styles.muted}>{new Date(alarm).toLocaleTimeString([], {
@@ -239,7 +239,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
                 </View>
               </View>
               <View style={styles.card}>
-                <Text style={styles.label}>Timer (minutes)</Text>
+                <Text accessibilityRole="header" style={styles.subheading}>Timer (minutes)</Text>
                 <View style={styles.row}>
                   <TextInput style={styles.input} accessibilityLabel="Timer minutes" value={minutes}
                     onChangeText={setMinutes} keyboardType="decimal-pad" editable={!timer} />
@@ -249,7 +249,7 @@ export default memo(function Clock({ foreground, visible, openMusic, hideControl
                 <Message error>{timerError}</Message>
               </View>
               <View style={styles.card}>
-                <Text style={styles.label}>Stopwatch</Text>
+                <Text accessibilityRole="header" style={styles.subheading}>Stopwatch</Text>
                 <Text style={local.stopwatch}>{elapsed((watch.elapsed + (watch.start === null ? 0 : now - watch.start)) / 1000)}</Text>
                 <View style={styles.row}>
                   <Button label={watch.start === null ? 'Start' : 'Pause'} onPress={clock.toggleWatch} />
@@ -274,16 +274,17 @@ function makeClockStyles({ styles }) {
     clockFacePressed: { opacity: 0.72 },
     clockHeader: { gap: 4, width: '100%', maxWidth: 788 },
     clockDateGroup: { flexShrink: 1, gap: 4 },
+    pixelCaption: { fontFamily: fonts.pixel, fontSize: 12, letterSpacing: 0.2 },
     digits: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
     face: { alignItems: 'center', justifyContent: 'center' },
-    digit: { ...styles.readout, fontFamily: fonts.display, includeFontPadding: false, letterSpacing: -1 },
+    digit: { ...styles.readout, fontFamily: fonts.display, includeFontPadding: false, letterSpacing: 0 },
     colon: { ...styles.readout, fontFamily: fonts.display, textAlign: 'center', includeFontPadding: false },
     period: { ...styles.caption, width: '100%', maxWidth: 788, textAlign: 'right' },
     secondsTrack: { width: '78%', maxWidth: 710 },
     controls: { justifyContent: 'center' },
     slider: { height: 48 },
     swatch: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-    stopwatch: { ...styles.readout, fontSize: 28 },
+    stopwatch: { ...styles.readout, fontFamily: fonts.display, fontSize: 28 },
   });
 }
 

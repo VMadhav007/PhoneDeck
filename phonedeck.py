@@ -1,12 +1,15 @@
 import argparse
 import json
 import os
+from contextlib import closing
 
 from pc_processes import Processes
 import pc_metrics
 import desktop_media
 from desktop_monitor import Monitor, MonitorError, MonitorConflict
+from desktop_mouse import Mouse, MouseError
 import secrets
+import socket
 import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,7 +64,7 @@ else:
 
 class Panel(BaseHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
-        if self.command != "GET" or code != 200:
+        if code != 200 or (self.command != "GET" and self.path != "/mouse"):
             super().log_request(code, size)
 
     def respond(self, status, payload):
@@ -72,6 +75,18 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    def respond_mouse(self):
+        # Reuse the connection for successive motion batches and send small replies promptly.
+        if self.request_version == "HTTP/1.1" and self.headers.get("Connection", "").lower() != "close":
+            self.protocol_version = "HTTP/1.1"
+            self.close_connection = False
+            self.connection.settimeout(5)
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        try:
+            return self.respond(200, {})
+        finally:
+            self.protocol_version = type(self).protocol_version
 
     def valid_client(self):
         # A browser cannot send this header cross-origin without a successful preflight.
@@ -85,6 +100,7 @@ class Panel(BaseHTTPRequestHandler):
         if self.path == "/connection":
             return self.respond(200, {
                 "token": self.server.token,
+                "mouse": self.server.mouse.error,
                 "shortcuts": [{"label": label, "available": bool(command)}
                               for label, command in apps.items()],
             })
@@ -110,7 +126,7 @@ class Panel(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_client():
             return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
-        if self.path not in ("/launch", "/media", "/monitor", "/processes/end"):
+        if self.path not in ("/launch", "/media", "/monitor", "/mouse", "/processes/end"):
             return self.respond(404, {"error": "Unknown endpoint."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -121,6 +137,14 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(400, {"error": "Invalid form."})
         if fields.get("token") != [self.server.token]:
             return self.respond(403, {"error": "The desktop bridge restarted. Try again."})
+        if self.path == "/mouse":
+            try:
+                self.server.mouse.command(fields)
+            except ValueError:
+                return self.respond(400, {"error": "Invalid mouse input."})
+            except MouseError as error:
+                return self.respond(503, {"error": str(error)})
+            return self.respond_mouse()
         if self.path == "/monitor":
             try:
                 [action] = fields.get("action", [])
@@ -167,6 +191,8 @@ class Panel(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--usb", action="store_true")
+    parser.add_argument("--clear", action="store_true",
+                        help="Clear Metro's cache before starting the Expo Go session.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--metro-port", type=int, default=METRO_PORT,
                         help="Set the Expo Go development server port.")
@@ -175,16 +201,19 @@ def main():
     args = parser.parse_args()
     if args.production and not args.usb:
         parser.error("--production requires --usb")
+    if args.clear and not args.usb:
+        parser.error("--clear requires --usb")
     if args.usb and (not 1 <= args.metro_port <= 65535 or args.metro_port == args.port):
         parser.error("--metro-port must be between 1 and 65535 and differ from --port")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server, closing(Mouse()) as mouse:
         server.processes = Processes()
         server.metrics = pc_metrics.Metrics()
         server.monitor = Monitor()
+        server.mouse = mouse
         server.token = secrets.token_hex(32)
         print(f"PhoneDeck bridge listening on 127.0.0.1:{server.server_port}.", flush=True)
         if args.usb:
-            run_usb(server, production=args.production, metro_port=args.metro_port)
+            run_usb(server, production=args.production, metro_port=args.metro_port, clear=args.clear)
         else:
             server.serve_forever()
 

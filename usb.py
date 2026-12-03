@@ -40,7 +40,7 @@ def stop(process):
             process.wait()
 
 
-def run_usb(server, *, production=False, metro_port=METRO_PORT):
+def run_usb(server, *, production=False, metro_port=METRO_PORT, clear=False):
     mobile = Path(__file__).resolve().with_name("mobile")
     expo = mobile / "node_modules/expo/bin/cli"
     if not expo.is_file():
@@ -60,6 +60,8 @@ def run_usb(server, *, production=False, metro_port=METRO_PORT):
                "EXPO_PUBLIC_PHONEDECK_PORT": str(server.server_port)}
         env.pop("CI", None)  # Metro disables file watching in CI mode.
         command = ["node", str(expo), "start", "--go", "--localhost", "--port", str(metro_port)]
+        if clear:
+            command.append("--clear")
         if production:
             command.extend(["--no-dev", "--minify"])
         process = subprocess.Popen(command, cwd=mobile, env=env)

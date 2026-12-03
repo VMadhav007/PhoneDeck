@@ -75,11 +75,11 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
                 accessibilityState={{ disabled: !available || Boolean(pending), busy: label === pending }}
                 disabled={!available || Boolean(pending)} onPress={() => open(label)}
                 android_ripple={{ color: colors.ripple, foreground: true }}
-                style={({ pressed, focused }) => [local.shortcut, compact && local.shortcutCompact, { width: tileWidth },
-                  !available && local.shortcutDisabled, (pressed || focused) && local.shortcutPressed]}>
+                style={({ pressed, focused }) => [styles.dockTile, compact && styles.dockTileCompact, { width: tileWidth },
+                  !available && local.shortcutDisabled, (pressed || focused) && styles.dockTilePressed]}>
                 <Icon name={shortcutIcons.get(label) || 'grid'} size={36}
                   color={(index + column) % 2 === 0 ? colors.signal : colors.muted} />
-                <Text style={[local.shortcutLabel, compact && local.shortcutLabelCompact]}>
+                <Text style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact]}>
                   {label === pending ? label + '…' : label}
                 </Text>
               </Pressable>
@@ -117,7 +117,7 @@ function Metric({ title, icon, value, detail, samples = [], max, bars, stack }) 
     <View style={[local.metric, stack && local.metricStack]}>
       <View style={local.metricHeader}>
         <Icon name={icon} size={24} color={colors.signal} />
-        <Text style={styles.caption}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.caption, local.metricHeading]}>{title}</Text>
       </View>
       <View style={local.metricMain}>
         <View style={local.metricReading} accessible accessibilityLabel={value === '—' ? 'Awaiting reading' : value}>
@@ -366,20 +366,15 @@ function makeViewStyles({ colors, styles }) {
     fill: { flex: 1 },
     column: { width: '100%', maxWidth: 920, alignSelf: 'center' },
     compactContent: { paddingVertical: 12, gap: 12 },
-    compactHeading: { fontSize: 32, lineHeight: 36, letterSpacing: -1.2 },
+    compactHeading: { fontSize: 32, lineHeight: 36 },
+    metricHeading: { fontFamily: fonts.pixel },
     dockHeader: { gap: 8, paddingTop: 12, paddingBottom: 12 },
     dockHeaderLandscape: { ...styles.split, flexWrap: 'wrap', paddingTop: 0, paddingBottom: 4 },
     dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45 },
     connection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     dockGrid: { gap: 8 },
     dockRow: { flexDirection: 'row', gap: 8 },
-    shortcut: { ...styles.card, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 6,
-      padding: 10, overflow: 'hidden' },
-    shortcutCompact: { minHeight: 78, padding: 8, gap: 4 },
-    shortcutLabel: { ...styles.label, fontFamily: fonts.body, fontSize: 15, textAlign: 'center' },
-    shortcutLabelCompact: { fontSize: 14 },
     shortcutDisabled: { opacity: 0.48 },
-    shortcutPressed: { borderColor: colors.outline, backgroundColor: colors.panelRaised },
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     metricsStack: { alignItems: 'stretch', flexDirection: 'column' },

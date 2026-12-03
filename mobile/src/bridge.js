@@ -5,7 +5,8 @@ const address = 'http://127.0.0.1:' + port;
 
 async function request(path, fields) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), path === '/monitor' && fields ? 45000 : 9000);
+  const timeoutMs = path === '/mouse' ? 3500 : path === '/monitor' && fields ? 45000 : 9000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const headers = { 'X-PhoneDeck': 'app' };
   const options = { headers, signal: controller.signal };
   if (fields) {
@@ -34,6 +35,10 @@ async function request(path, fields) {
 export async function send(path, fields) {
   const { token } = await request('/connection');
   return request(path, [...fields, ['token', token]]);
+}
+
+export function sendMouse(token, events) {
+  return request('/mouse', [['token', token], ...events.map(event => ['event', event.join(',')])]);
 }
 
 export function useFeed(path, active, interval, canUpdate) {

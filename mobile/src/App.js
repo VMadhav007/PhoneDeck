@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -10,7 +10,8 @@ import { Dock, Metrics, Processes } from './DesktopViews';
 import Clock from './Clock';
 import Music from './Music';
 import Monitor from './Monitor';
-import { Button, DeckLayoutContext, fonts, Icon, ThemeContext, themes, useTheme } from './ui';
+import Mouse from './Mouse';
+import { Button, DeckLayoutContext, fonts, Icon, PixelUnderline, ThemeContext, themes, useTheme } from './ui';
 
 const pages = [
   { label: 'Dock', icon: 'grid' },
@@ -18,11 +19,13 @@ const pages = [
   { label: 'Metrics', icon: 'activity' },
   { label: 'Processes', icon: 'list' },
   { label: 'Monitor', icon: 'monitor' },
+  { label: 'Mouse', icon: 'mouse' },
   { label: 'Clock', icon: 'clock' },
 ];
 const clockPage = pages.length - 1;
 const appearanceKey = 'appearance';
 const navigationDuration = 5000;
+const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 
 function KeepAwake() {
   useKeepAwake('PhoneDeck', { suppressDeactivateWarnings: true });
@@ -80,6 +83,13 @@ function PhoneDeck({ onToggleMode }) {
   const layout = useMemo(() => ({ contentWidth, landscape, height: contentHeight, fontScale }),
     [contentWidth, landscape, contentHeight, fontScale]);
   const pager = useRef(null);
+  const scrollPosition = useRef(new Animated.Value(0)).current;
+  const scrollOffset = useRef(new Animated.Value(0)).current;
+  const dockPosition = useMemo(() => Animated.add(scrollPosition, scrollOffset), [scrollPosition, scrollOffset]);
+  const onPageScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { position: scrollPosition, offset: scrollOffset } }],
+    { useNativeDriver: true },
+  ), [scrollPosition, scrollOffset]);
   const paging = useRef(false);
   const pageSettledAt = useRef(-Infinity);
   const [page, setPage] = useState(0);
@@ -149,6 +159,10 @@ function PhoneDeck({ onToggleMode }) {
   function onPageScrollStateChanged({ nativeEvent: { pageScrollState } }) {
     if (paging.current && pageScrollState === 'idle') pageSettledAt.current = performance.now();
     paging.current = pageScrollState !== 'idle';
+    if (navigationVisible) {
+      if (paging.current) clearTimeout(navigationTimeout.current);
+      else showNavigation();
+    }
   }
 
   const screens = [
@@ -156,7 +170,9 @@ function PhoneDeck({ onToggleMode }) {
     <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Metrics active={foreground && page === 2} canUpdate={canUpdate} />,
     <Processes active={foreground && page === 3} canUpdate={canUpdate} canOpen={canOpenProcess} reduceMotion={reduceMotion} />,
-    <Monitor active={foreground && page === 4} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
+    <Monitor active={foreground && page === 4} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled}
+      reduceMotion={reduceMotion} />,
+    <Mouse active={foreground && page === 5} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Clock foreground={foreground} visible={page === clockPage} openMusic={openMusic}
       hideControls={hideClockControls} setHideControls={toggleClockControls} reduceMotion={reduceMotion} />,
   ];
@@ -166,7 +182,8 @@ function PhoneDeck({ onToggleMode }) {
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
       <View style={local.body} onLayout={({ nativeEvent: { layout: { width, height } } }) => setFrame({ width, height })}>
-        <PagerView ref={pager} style={local.pager} initialPage={0} overScrollMode="never"
+        <AnimatedPagerView ref={pager} style={local.pager} initialPage={0} overScrollMode="never"
+          onPageScroll={onPageScroll}
           offscreenPageLimit={2} onPageSelected={onPageSelected} onPageScrollStateChanged={onPageScrollStateChanged}>
           {screens.map((screen, index) => (
             <View key={pages[index].label} collapsable={false} style={local.page}
@@ -175,8 +192,9 @@ function PhoneDeck({ onToggleMode }) {
               <DeckLayoutContext.Provider value={layout}>{screen}</DeckLayoutContext.Provider>
             </View>
           ))}
-        </PagerView>
-        <NavigationDock page={page} visible={navigationVisible} compact={contentWidth < 400 || fontScale > 1.2}
+        </AnimatedPagerView>
+        <NavigationDock page={page} position={dockPosition} visible={navigationVisible}
+          compact={contentWidth < 430 || fontScale > 1.2} reduceMotion={reduceMotion}
           clean={page === clockPage && hideClockControls} reveal={showNavigation}
           navigate={navigate} onToggleMode={onToggleMode} />
       </View>
@@ -184,61 +202,71 @@ function PhoneDeck({ onToggleMode }) {
   );
 }
 
-function NavigationDock({ page, visible, compact, clean, reveal, navigate, onToggleMode }) {
+function NavigationDock({ page, position, visible, compact, reduceMotion, clean, reveal, navigate, onToggleMode }) {
   const { mode, colors, styles } = useTheme();
+  const [tabWidth, setTabWidth] = useState(0);
+  const indicatorOffset = useMemo(() => Animated.multiply(position, I18nManager.isRTL ? -tabWidth : tabWidth),
+    [position, tabWidth]);
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
       numberActiveTouches === 1 && dy < -18 && -dy > Math.abs(dx) * 1.25,
     onPanResponderRelease: reveal,
   }), [reveal]);
 
-  if (!visible) {
-    return (
-      <View pointerEvents="box-none" style={local.revealArea} {...swipe.panHandlers}>
-        <View collapsable={false} style={local.revealStrip} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Show navigation"
-          onPress={reveal} style={local.revealButton}>
-          {!clean && <View style={[local.grip, { backgroundColor: colors.outline }]} />}
-        </Pressable>
-      </View>
-    );
-  }
-
   return (
-    <View pointerEvents="box-none" style={local.dockPosition}>
-      <View style={[local.dock, { borderColor: colors.outline, backgroundColor: colors.panel }]}>
-        <View accessibilityRole="tablist" style={local.tabs}>
-          {pages.map(({ label, icon }, index) => {
-            const selected = index === page;
-            return (
-              <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
-                accessibilityState={{ selected }} onFocus={reveal} onPress={() => { navigate(index); reveal(); }}
-                style={({ pressed, focused }) => [local.tab,
-                  selected && { backgroundColor: colors.panelRaised, borderColor: colors.signal },
-                  focused && { backgroundColor: colors.panelRaised }, pressed && { opacity: 0.6 }]}>
-                <Icon name={icon} size={24} color={selected ? colors.signal : colors.muted} />
-                {!compact && <Text numberOfLines={1} style={[
-                  styles.caption, local.tabLabel, selected && { color: colors.text },
-                ]}>{label}</Text>}
-              </Pressable>
-            );
-          })}
+    <>
+      <View pointerEvents={visible ? 'box-none' : 'none'} style={[local.dockPosition, !visible && local.hidden]}
+        importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
+        <View style={[local.dock, { borderColor: colors.outline, backgroundColor: colors.panel }]}>
+          <View accessibilityRole="tablist" style={local.tabs}
+            onLayout={({ nativeEvent: { layout: { width } } }) => setTabWidth(width / pages.length)}>
+            {tabWidth > 0 && (
+              <Animated.View pointerEvents="none" style={[local.indicator, {
+                width: tabWidth,
+                transform: [{ translateX: reduceMotion
+                  ? page * tabWidth * (I18nManager.isRTL ? -1 : 1) : indicatorOffset }],
+              }]}>
+                <PixelUnderline />
+              </Animated.View>
+            )}
+            {pages.map(({ label, icon }, index) => {
+              const selected = index === page;
+              return (
+                <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
+                  accessibilityState={{ selected }} onFocus={reveal}
+                  onPress={() => { navigate(index); reveal(); }}
+                  style={({ pressed, focused }) => [local.tab,
+                    (pressed || focused) && local.tabFeedback]}>
+                  <Icon name={icon} size={20} color={colors.text} />
+                  {!compact && <Text numberOfLines={1} style={[styles.caption, local.tabLabel]}>{label}</Text>}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            icon={mode === 'dark' ? 'sun' : 'moon'} iconOnly onPress={() => { onToggleMode(); reveal(); }}
+            style={[local.modeButton, { borderColor: colors.line }]} />
         </View>
-        <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          icon={mode === 'dark' ? 'sun' : 'moon'} iconOnly onPress={() => { onToggleMode(); reveal(); }}
-          style={[local.modeButton, { borderColor: colors.line }]} />
       </View>
-    </View>
+      {!visible && (
+        <View pointerEvents="box-none" style={local.revealArea} {...swipe.panHandlers}>
+          <View collapsable={false} style={local.revealStrip} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Show navigation"
+            onPress={reveal} style={local.revealButton}>
+            {!clean && <View style={[local.grip, { backgroundColor: colors.outline }]} />}
+          </Pressable>
+        </View>
+      )}
+    </>
   );
 }
 
 export default function App() {
   const [mode, setMode] = useState(null);
   const [fontsLoaded, fontError] = useFonts({
-    [fonts.body]: require('../assets/fonts/Inter-Text-Regular.ttf'),
-    [fonts.heading]: require('../assets/fonts/Inter-Display-Light.ttf'),
-    [fonts.mono]: require('../assets/fonts/SpaceMono-Regular.ttf'),
-    [fonts.display]: require('../assets/fonts/Doto-Clock.ttf'),
+    [fonts.body]: require('../assets/fonts/Geist-Regular.ttf'),
+    [fonts.mono]: require('../assets/fonts/GeistMono-Regular.ttf'),
+    [fonts.pixel]: require('../assets/fonts/GeistPixel-Square.ttf'),
   });
   useEffect(() => {
     AsyncStorage.getItem(appearanceKey).then(saved => setMode(saved === 'light' ? 'light' : 'dark'))
@@ -269,11 +297,15 @@ const local = StyleSheet.create({
     alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
   grip: { width: 36, height: 4, borderRadius: 2 },
   dockPosition: { position: 'absolute', bottom: 8, left: 8, right: 8, alignItems: 'center' },
-  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 570,
-    padding: 4, gap: 4, borderWidth: 1, borderRadius: 8 },
+  hidden: { opacity: 0 },
+  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 432,
+    padding: 2, gap: 2, borderWidth: 1, borderRadius: 8 },
   tabs: { flex: 1, flexDirection: 'row' },
-  tab: { flex: 1, minHeight: 48, padding: 4,
-    alignItems: 'center', justifyContent: 'center', gap: 3, borderTopWidth: 2, borderColor: 'transparent' },
-  tabLabel: { fontFamily: fonts.body, fontSize: 11, letterSpacing: 0.2 },
-  modeButton: { backgroundColor: 'transparent', borderWidth: 0, borderLeftWidth: 1, borderRadius: 0 },
+  indicator: { position: 'absolute', bottom: 2, start: 0 },
+  tab: { flex: 1, minHeight: 44, paddingHorizontal: 2, paddingBottom: 5,
+    alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabFeedback: { opacity: 0.65 },
+  tabLabel: { fontFamily: fonts.body, fontSize: 10, letterSpacing: 0, textTransform: 'none' },
+  modeButton: { minHeight: 44, minWidth: 44, paddingHorizontal: 6, paddingVertical: 4,
+    backgroundColor: 'transparent', borderWidth: 0, borderStartWidth: 1, borderRadius: 0 },
 });

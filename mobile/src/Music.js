@@ -1,9 +1,8 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
-import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import { send, useFeed } from './bridge';
-import { DotMeter } from './Indicators';
+import { DotMeter, PixelGrid } from './Indicators';
 import { elapsed, fonts, Icon, themes, useTheme } from './ui';
 
 function useRecorderTheme() {
@@ -52,21 +51,6 @@ function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCo
           onCommit(next * maximum);
         }}
         style={local.slider} />
-    </View>
-  );
-}
-
-function PixelGrid({ color, spacing, radius, style }) {
-  return (
-    <View pointerEvents="none" style={style} importantForAccessibility="no-hide-descendants">
-      <Svg width="100%" height="100%">
-        <Defs>
-          <Pattern id="recorder-dots" width={spacing} height={spacing} patternUnits="userSpaceOnUse">
-            <Circle cx={spacing / 2} cy={spacing / 2} r={radius} fill={color} />
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#recorder-dots)" />
-      </Svg>
     </View>
   );
 }
@@ -141,7 +125,8 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
       <View style={local.shell}>
         <View style={local.displayFrame}>
           <View style={local.display}>
-            <PixelGrid color={recorder.glassDots} spacing={3} radius={0.48} style={StyleSheet.absoluteFill} />
+            <PixelGrid id="recorder-dots" color={recorder.glassDots} spacing={3} radius={0.48}
+              style={StyleSheet.absoluteFill} />
             <View style={styles.split}>
               <Text style={[local.readout, local.source]} numberOfLines={1}>{player.source || 'PC playback'}</Text>
               {player.status ? (
@@ -170,7 +155,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
             </View>
             {problem ? <Text style={local.error} accessibilityLiveRegion="polite">{problem}</Text> : null}
           </View>
-          <PixelGrid color={recorder.track} spacing={3} radius={0.7} style={local.grille} />
+          <PixelGrid id="recorder-grille" color={recorder.track} spacing={3} radius={0.7} style={local.grille} />
         </View>
 
         <View style={local.controls}>
@@ -229,7 +214,7 @@ function makeRecorderTheme({ colors, styles }) {
     statusPlaying: { backgroundColor: recorder.signal },
     track: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     trackInfo: { flex: 1, minWidth: 0 },
-    title: { color: recorder.screenText, fontFamily: fonts.heading, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
+    title: { color: recorder.screenText, fontFamily: fonts.pixel, fontSize: 28, lineHeight: 34, letterSpacing: 0.2 },
     artist: { color: recorder.screenMuted, fontFamily: fonts.body, fontSize: 14 },
     artwork: { width: 44, height: 44, borderRadius: 4 },
     timelineRuler: { position: 'absolute', left: 16, right: 16, top: 20 },

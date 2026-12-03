@@ -1,6 +1,6 @@
 # PhoneDeck
 
-PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, and Clock provides a fullscreen display, alarm, timer, and stopwatch.
+PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, Mouse turns your phone into a trackpad, and Clock provides a fullscreen display, alarm, timer, and stopwatch.
 
 ## Develop on Android over USB
 
@@ -17,7 +17,11 @@ Metro uses port 8081 and the desktop bridge uses port 8765 by default. Pass `--p
 
 For a smoother Expo Go preview, stop the development session and run `python3 phonedeck.py --usb --production`. This serves minified production JavaScript. Use the regular `--usb` launch when making edits with Fast Refresh.
 
-If Expo Go opens an older production preview after reloading, stop the session and run `python3 phonedeck.py --usb --metro-port 8082` to open a fresh development preview.
+If Expo Go reports `Failed to fetch` or a download error, close its old preview and stop the old PhoneDeck session. Check that `adb devices` shows your connected phone as `device`. Run `python3 phonedeck.py --usb --clear` to restart Metro and the bridge and restore USB forwarding. If the default Metro port is still occupied by another session, use a free port such as `--metro-port 8082`. Keep the PC terminal running while using the preview.
+
+## Desktop compatibility
+
+Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires the Linux DDC/CI setup below. On Windows the bridge has basic Dock shortcuts for Files, Notepad, and Calculator, but the Music, Metrics, Processes, Monitor, and Mouse panels currently rely on Linux desktop services. The Clock features run on the Android phone.
 
 ## Phone and desktop behavior
 
@@ -34,3 +38,9 @@ Processes uses the same RAM calculation as GNOME System Monitor's Memory column 
 The Monitor panel uses `ddcutil` on Linux to control a Lenovo Legion R24e over HDMI or DisplayPort. Enable DDC/CI in the monitor’s Port Settings. The desktop user needs read and write access to the corresponding `/dev/i2c-*` device. If the device is missing, load the kernel module with `sudo modprobe i2c-dev`. Run `ddcutil detect` as your desktop user to confirm the display is reachable.
 
 Brightness is available in Standard and Custom FPS2. The other hardware game modes lock the slider. Custom FPS2 samples the picture settings the R24e exposes over DDC/CI, then applies them in Standard with your Standard brightness. The monitor briefly shows FPS2 during the copy. Selecting Standard restores the picture settings saved before applying Custom FPS2 and keeps the current brightness. Use the monitor’s menu for controls its firmware only exposes there.
+
+## Mouse
+
+Open Mouse on the phone and drag inside the outlined trackpad to move the desktop pointer. Tap to click, tap the lower-right corner or use two fingers to right-click, and slide with two fingers to scroll.
+
+Mouse control uses the local GNOME desktop session through Mutter and needs Python’s PyGObject bindings (`python3-gi` on Ubuntu). Start the bridge as your desktop user, then connect the phone over USB as usual.
