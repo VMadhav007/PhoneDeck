@@ -1,8 +1,9 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { send, useFeed } from './bridge';
 import { DotMeter, PixelGrid } from './Indicators';
+import { PixelPressable, PixelView } from './PixelBorder';
 import { elapsed, fonts, Icon, themes, useTheme } from './ui';
 
 function useRecorderTheme() {
@@ -58,13 +59,12 @@ function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCo
 function TransportKey({ label, icon, disabled, onPress, primary }) {
   const { recorder, local } = useRecorderTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+    <PixelPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress}
-      android_ripple={{ color: recorder.ripple, foreground: true }}
       style={({ pressed, focused }) => [local.key, primary && local.primaryKey,
         focused && local.keyFocused, disabled && local.keyDisabled, pressed && local.keyPressed]}>
       <Icon name={icon} size={24} color={primary ? recorder.accent : recorder.keyText} />
-    </Pressable>
+    </PixelPressable>
   );
 }
 
@@ -122,11 +122,11 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
 
   return (
     <ScrollView style={local.fill} contentContainerStyle={local.screen}>
-      <View style={local.shell}>
-        <View style={local.displayFrame}>
-          <View style={local.display}>
+      <PixelView style={local.shell}>
+        <PixelView style={local.displayFrame}>
+          <PixelView style={local.display}>
             <PixelGrid id="recorder-dots" color={recorder.glassDots} spacing={3} radius={0.48}
-              style={StyleSheet.absoluteFill} />
+              style={local.displayTexture} />
             <View style={styles.split}>
               <Text style={[local.readout, local.source]} numberOfLines={1}>{player.source || 'PC playback'}</Text>
               {player.status ? (
@@ -154,9 +154,9 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
               {player.length > 0 ? <Text style={local.readout}>{elapsed(player.length / 1e6).padStart(5, '0')}</Text> : null}
             </View>
             {problem ? <Text style={local.error} accessibilityLiveRegion="polite">{problem}</Text> : null}
-          </View>
+          </PixelView>
           <PixelGrid id="recorder-grille" color={recorder.track} spacing={3} radius={0.7} style={local.grille} />
-        </View>
+        </PixelView>
 
         <View style={local.controls}>
           <View style={local.transport}>
@@ -167,14 +167,14 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
             <TransportKey label="Next track" icon="skip-forward" disabled={!player.next || commandDisabled}
               onPress={() => command('Next')} />
           </View>
-          <View style={local.volume}>
+          <PixelView style={local.volume}>
             <Icon name={muted ? 'volume-x' : 'volume-2'} size={24} color={recorder.keyText} />
             <MediaSlider label={desktopVolume ? 'PC output volume' : 'Player volume'} value={volume} maximum={1} reading={data}
               disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
               onCancel={cancelSlider} onCommit={value => command(desktopVolume ? 'output-volume' : 'volume', value)} />
-          </View>
+          </PixelView>
         </View>
-      </View>
+      </PixelView>
     </ScrollView>
   );
 });
@@ -195,17 +195,16 @@ function makeRecorderTheme({ colors, styles }) {
     keyOutline: colors.outline,
     accent: colors.signal,
     signal: display.signal,
-    ripple: colors.ripple,
   };
 
   const local = StyleSheet.create({
     fill: { flex: 1 },
     screen: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 34 },
     shell: { ...styles.card, alignSelf: 'center', width: '100%', maxWidth: 580, padding: 10, gap: 8 },
-    displayFrame: { borderWidth: 1, borderColor: recorder.seam, borderRadius: 6,
-      overflow: 'hidden', padding: 3 },
+    displayFrame: { borderWidth: 1, borderColor: recorder.seam, padding: 3 },
     display: { backgroundColor: recorder.screen, borderWidth: 1, borderColor: recorder.screenEdge,
-      borderRadius: 4, overflow: 'hidden', gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
+      gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
+    displayTexture: { position: 'absolute', top: 4, left: 4, right: 4, bottom: 4 },
     readout: { color: recorder.screenMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.45,
       textTransform: 'uppercase' },
     source: { flexShrink: 1 },
@@ -216,9 +215,9 @@ function makeRecorderTheme({ colors, styles }) {
     trackInfo: { flex: 1, minWidth: 0 },
     title: { color: recorder.screenText, fontFamily: fonts.pixel, fontSize: 28, lineHeight: 34, letterSpacing: 0.2 },
     artist: { color: recorder.screenMuted, fontFamily: fonts.body, fontSize: 14 },
-    artwork: { width: 44, height: 44, borderRadius: 4 },
+    artwork: { width: 44, height: 44 },
     timelineRuler: { position: 'absolute', left: 16, right: 16, top: 20 },
-    playhead: { position: 'absolute', width: 2, height: 28, top: -10, borderRadius: 1,
+    playhead: { position: 'absolute', width: 2, height: 28, top: -10,
       marginLeft: -1, backgroundColor: recorder.signal },
     trackTimes: { marginTop: -4, alignItems: 'flex-end' },
     position: { fontFamily: fonts.display, fontSize: 34, lineHeight: 39, color: recorder.screenText, includeFontPadding: false },
@@ -228,14 +227,14 @@ function makeRecorderTheme({ colors, styles }) {
     controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     transport: { flexDirection: 'row', alignItems: 'center', flexGrow: 2, flexBasis: 180, gap: 6 },
     key: { flex: 1, minWidth: 48, height: 50, alignItems: 'center', justifyContent: 'center',
-      overflow: 'hidden', borderRadius: 6, borderWidth: 1,
+      borderWidth: 1,
       borderColor: recorder.keyOutline, backgroundColor: recorder.key },
     primaryKey: { flexGrow: 1.3, minWidth: 65, borderColor: recorder.accent },
     keyFocused: { borderColor: recorder.accent },
     keyPressed: { backgroundColor: recorder.keyDown },
     keyDisabled: { opacity: 0.54 },
     volume: { flexGrow: 1, flexBasis: 116, flexDirection: 'row', alignItems: 'center', paddingLeft: 10,
-      borderRadius: 6, borderColor: recorder.keyOutline, borderWidth: 1, backgroundColor: recorder.key },
+      borderColor: recorder.keyOutline, borderWidth: 1, backgroundColor: recorder.key },
     error: { color: recorder.signal, fontFamily: fonts.body, fontSize: 14 },
   });
   return { recorder, local };

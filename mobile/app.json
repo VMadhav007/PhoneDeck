@@ -8,9 +8,8 @@
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
     "plugins": [
-      "expo-audio",
-      "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ]
   }
 }

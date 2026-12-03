@@ -1,10 +1,11 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { send, useFeed } from './bridge';
 import DevicePicker from './DevicePicker';
-import { DotHistory, DotMeter } from './Indicators';
+import { DotHistory, DotMeter, DotTexture } from './Indicators';
+import { PixelPressable, PixelView } from './PixelBorder';
 import ScanOrbit from './ScanOrbit';
 import { Button, fonts, Icon, Message, PixelUnderline, themes, units, useDeckLayout, useTheme } from './ui';
 
@@ -12,8 +13,12 @@ const shortcutIcons = new Map(Object.entries({
   Terminal: 'terminal', 'VS Code': 'code', Browser: 'globe', Files: 'folder', Spotify: 'music',
   Discord: 'message-circle', Snip: 'scissors', 'Task Manager': 'activity', Mute: 'volume-x',
   'Screen Off': 'monitor', Lock: 'lock', Settings: 'sliders', Notepad: 'file-text', TextEdit: 'edit-3',
-  Calculator: 'hash', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', Crunchyroll: 'play', JioHotstar: 'monitor',
+  Calculator: 'hash', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', Crunchyroll: 'crunchyroll', JioHotstar: 'hotstar',
 }));
+
+const shortcutAccents = new Map([
+  ['Spotify', 'spotify'], ['Crunchyroll', 'crunchyroll'], ['JioHotstar', 'hotstar'],
+]);
 
 const dockVisibleRows = 3;
 const dockGap = 8;
@@ -109,8 +114,11 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
               const hasOptions = Boolean(picker || settingsAvailable);
               const disabled = (!available && !hasOptions) || Boolean(pending);
               const radioStateKnown = typeof enabled === 'boolean';
+              const accented = !radioStateKnown && (index + column) % 2 === 0;
+              const iconColor = enabled ? colors.ink : accented ? colors.signal : colors.muted;
+              const brandColor = colors[shortcutAccents.get(label)];
               return (
-                <Pressable key={label} accessibilityRole={radioStateKnown ? 'togglebutton' : 'button'}
+                <PixelPressable key={label} accessibilityRole={radioStateKnown ? 'togglebutton' : 'button'}
                   accessibilityLabel={label}
                   accessibilityHint={picker ? 'Long press to choose a desktop device' :
                     settingsAvailable ? 'Long press to open desktop settings' : undefined}
@@ -121,19 +129,19 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
                   accessibilityState={{ disabled, busy: label === pending, checked: radioStateKnown ? enabled : undefined }}
                   disabled={disabled} onPress={available ? () => open(label) : undefined}
                   onLongPress={hasOptions ? () => openOptions(label, picker, settingsAvailable, true) : undefined}
-                  android_ripple={{ color: colors.ripple, foreground: true }}
                   style={({ pressed, focused }) => [styles.dockTile, local.dockShortcut, {
                     width: tileWidth, height: rowHeight,
                   }, !available && !hasOptions && local.shortcutDisabled,
                     (pressed || focused) && styles.dockTilePressed, enabled && local.dockRadioOn]}>
+                  <DotTexture id={`dock-dots-${index}-${column}`} color={enabled ? colors.ink + '40' : undefined} />
                   <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
-                    color={enabled ? colors.ink : (index + column) % 2 === 0 ? colors.signal : colors.muted} />
+                    color={brandColor ?? iconColor} />
                   <Text numberOfLines={1}
                     style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact,
                       enabled && local.dockRadioOnLabel]}>
                     {label === pending ? label + '…' : label}
                   </Text>
-                </Pressable>
+                </PixelPressable>
               );
             })}
           </View>
@@ -173,7 +181,7 @@ function Metric({ title, icon, value, detail, samples = [], max, bars, stack }) 
   const [, number, suffix] = value.match(/^(\d+(?:\.\d+)?)(.*)$/) || [];
   const description = detail.filter(Boolean).join(' · ');
   return (
-    <View style={[local.metric, stack && local.metricStack]}>
+    <PixelView style={[local.metric, stack && local.metricStack]}>
       <View style={local.metricHeader}>
         <Icon name={icon} size={24} color={colors.signal} />
         <Text accessibilityRole="header" style={[styles.caption, local.metricHeading]}>{title}</Text>
@@ -189,7 +197,7 @@ function Metric({ title, icon, value, detail, samples = [], max, bars, stack }) 
         </View>
       </View>
       {description || value === '—' ? <Text style={local.metricDetail}>{description || 'Awaiting reading'}</Text> : null}
-    </View>
+    </PixelView>
   );
 }
 
@@ -254,9 +262,8 @@ const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, me
   const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
   return (
-    <Pressable accessibilityRole="button"
+    <PixelPressable accessibilityRole="button"
       accessibilityLabel={`${name}, ${count} ${count === 1 ? 'process' : 'processes'}, CPU ${cpu}, memory ${ram}`}
-      android_ripple={{ color: colors.ripple, foreground: true }}
       style={({ pressed, focused }) => [styles.dockTile, local.processTile,
         (pressed || focused) && styles.dockTilePressed]}
       onPress={() => onOpen(name)}>
@@ -276,7 +283,7 @@ const ProcessTile = memo(function ProcessTile({ name, count, cpu, ram, usage, me
           <Text style={[local.processValue, metric === 'ram' && local.activeProcessValue]}>{ram}</Text>
         </View>
       </View>
-    </Pressable>
+    </PixelPressable>
   );
 });
 
@@ -285,15 +292,14 @@ function ProcessSort({ label, icon, selected, disabled = false, onPress }) {
   const local = viewStyles[mode];
   const color = selected ? colors.signal : colors.muted;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={'Sort by ' + label}
+    <PixelPressable accessibilityRole="button" accessibilityLabel={'Sort by ' + label}
       accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
-      android_ripple={{ color: colors.ripple, foreground: true }}
       style={({ pressed, focused }) => [styles.dockTile, local.sortButton,
         (pressed || focused) && styles.dockTilePressed, disabled && local.shortcutDisabled]}>
       <Icon name={icon} size={18} color={color} />
       <Text style={[styles.dockTileLabelCompact, local.sortLabel, { color }]}>{label}</Text>
       {selected && <PixelUnderline style={local.sortIndicator} />}
-    </Pressable>
+    </PixelPressable>
   );
 }
 
@@ -439,14 +445,14 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
             <FlatList data={group?.members || []} keyExtractor={row => row.pid + ':' + row.start}
               contentContainerStyle={local.list}
               renderItem={({ item }) => (
-                <View style={[styles.card, styles.split]}>
+                <PixelView style={[styles.card, styles.split]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.label} numberOfLines={contentWidth < 450 ? 2 : 1}>{item.name}</Text>
                     <Text style={styles.caption}>PID {item.pid} · {units(item.cpu, '%', 1, 1)} CPU · {formatRam(item)} RAM</Text>
                   </View>
                   <Button label="End" icon="stop-circle" danger disabled={ending || !item.endable}
                     onPress={() => confirm([item], false)} />
-                </View>
+                </PixelView>
               )} />
           </View>
         </SafeAreaView>
@@ -471,7 +477,7 @@ function makeViewStyles({ colors, styles }) {
     dockViewport: { flex: 1, maxHeight: 352 },
     dockGrid: { gap: dockGap },
     dockRow: { flexDirection: 'row', gap: dockGap },
-    dockShortcut: { minHeight: 0, padding: 4, gap: 3 },
+    dockShortcut: { minHeight: 0, padding: 4, gap: 3, backgroundColor: colors.background },
     dockRadioOn: { backgroundColor: colors.signal },
     dockRadioOnLabel: { color: colors.ink },
     shortcutDisabled: { opacity: 0.48 },

@@ -1,6 +1,6 @@
 # PhoneDeck
 
-PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, Mouse turns your phone into a trackpad, and Clock provides a fullscreen display, alarm, timer, and stopwatch.
+PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, Mouse turns your phone into a trackpad, and Clock provides a customizable fullscreen display.
 
 ## Develop on Android over USB
 
@@ -25,9 +25,11 @@ Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires 
 
 ## Phone and desktop behavior
 
-PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. The navigation dock hides after five seconds. Swipe up from the bottom of the app or tap the handle to bring it back for another five seconds. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
+PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. The navigation dock slides away after five seconds. Swipe up from the bottom of the app or tap the handle to bring it back. Swipe down on the dock to hide it immediately. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
 
-PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. The Clock view can hide its controls. Tap the clock face to show them again. Clock alarms and timers chime while the app is active and report an overdue alert on return.
+PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. The Clock view can hide its controls. Tap the clock face to show them again.
+
+Use the Clock toolbar to switch between Time, Stopwatch, Alarm, and Pomodoro. The settings button opens controls for the selected mode. Enable device notifications for alarm and Pomodoro reminders while PhoneDeck is in the background.
 
 The App Dock shows three rows at a time. Swipe vertically to reach additional rows. Tap Wi-Fi or Bluetooth to toggle the desktop radio. Long-press Wi-Fi to choose a network, Bluetooth to choose a device, or Mute to choose the desktop’s audio output. You can enter a Wi-Fi password on the phone. Networks with enterprise settings and Bluetooth devices that require pairing confirmation may need a step on the PC. The Wi-Fi and Bluetooth pickers also have a Desktop settings button. Crunchyroll and JioHotstar open in the desktop’s default browser.
 

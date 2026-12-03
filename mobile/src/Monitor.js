@@ -1,18 +1,23 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
+import { DotTexture } from './Indicators';
 import ScanOrbit from './ScanOrbit';
+import { PixelPressable, PixelView } from './PixelBorder';
 import { send, useFeed } from './bridge';
 import { fonts, Icon, PixelUnderline, units, useDeckLayout, useTheme } from './ui';
 
 const modeRows = [
-  [['standard', 'Standard', 'monitor'], ['fps1', 'FPS1', 'hash'], ['fps2', 'FPS2', 'hash'], ['racing', 'Racing', 'play']],
-  [['rts', 'RTS', 'layers'], ['game1', 'Game 1', 'grid'], ['game2', 'Game 2', 'grid'], ['custom', 'Custom FPS2', 'sliders']],
+  [['standard', 'Standard', 'display-spark'], ['fps1', 'FPS1', 'crosshair'],
+    ['fps2', 'FPS2', 'target-lock'], ['racing', 'Racing', 'checkered-flag']],
+  [['rts', 'RTS', 'chess-rook'], ['game1', 'Game 1', 'arcade-ship'],
+    ['game2', 'Game 2', 'gamepad'], ['custom', 'Custom FPS2', 'calibration']],
 ];
 const singleModeRow = [modeRows.flat()];
 
 export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduceMotion }) {
   const { colors, styles } = useTheme();
+  const texturedSurface = { backgroundColor: colors.background };
   const { contentWidth, fontScale, height } = useDeckLayout();
   const inlineReadings = contentWidth >= 560 && fontScale <= 1.3;
   const compact = height < 360 || (height < 410 && !inlineReadings);
@@ -92,28 +97,30 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
                 const selected = mode === id;
                 const color = selected ? colors.signal : colors.muted;
                 return (
-                  <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
+                  <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
                     accessibilityState={{ selected, disabled: !profilesEnabled }}
-                    disabled={!profilesEnabled} android_ripple={{ color: colors.ripple, foreground: true }}
+                    disabled={!profilesEnabled}
                     style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
-                      local.modeTile, (pressed || focused) && styles.dockTilePressed,
+                      local.modeTile, texturedSurface, (pressed || focused) && styles.dockTilePressed,
                       !profilesEnabled && !showLoader && local.disabled]}
                     onPress={() => {
                       if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
                     }}>
+                    <DotTexture id={`monitor-dots-${id}`} />
                     <Icon name={icon} size={compact ? 22 : 36} color={color} />
                     <Text numberOfLines={2}
                       style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
                       {label}
                     </Text>
                     {selected && <PixelUnderline style={local.modeIndicator} />}
-                  </Pressable>
+                  </PixelPressable>
                 );
               })}
             </View>
           ))}
         </View>
-        <View style={[styles.card, local.brightnessCard, inlineReadings && local.brightnessInline]}>
+        <PixelView style={[styles.card, local.brightnessCard, texturedSurface, inlineReadings && local.brightnessInline]}>
+          <DotTexture id="monitor-dots-brightness" />
           <View style={[styles.split, inlineReadings && local.brightnessControl]}>
             <View style={local.brightnessHeading}>
               <View style={local.brightnessLabel}>
@@ -152,7 +159,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
               <Text style={styles.caption}>Gamma {monitor.gamma ?? '—'}</Text>
             </View>
           )}
-        </View>
+        </PixelView>
       </View>
       {showLoader && (
         <View style={local.loaderOverlay} accessible accessibilityRole="progressbar"

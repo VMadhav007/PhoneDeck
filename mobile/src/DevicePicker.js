@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send } from './bridge';
+import { PixelPressable, PixelView } from './PixelBorder';
 import ScanOrbit from './ScanOrbit';
-import { Button, Icon, Message, useTheme } from './ui';
+import { Button, Icon, Message, PixelInput, useTheme } from './ui';
 
 const pickers = {
   wifi: { title: 'Wi-Fi networks', icon: 'wifi', empty: 'No networks found.' },
@@ -71,7 +72,7 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
       <SafeAreaView style={popup ? local.overlay : styles.app}>
         {popup && <Pressable accessible={false} importantForAccessibility="no-hide-descendants"
           style={StyleSheet.absoluteFill} onPress={onClose} />}
-        <View accessibilityViewIsModal={popup}
+        <PixelView accessibilityViewIsModal={popup}
           style={popup ? [styles.card, local.popup] : [styles.frame, styles.content, local.frame]}>
           <View style={styles.split}>
             <Text accessibilityRole="header" style={[styles.heading, local.title]} numberOfLines={1}>{title}</Text>
@@ -91,19 +92,20 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
               <Text accessibilityLiveRegion="polite" style={styles.muted}>{busy}</Text>
             </View>
           ) : network ? (
-            <ScrollView style={local.formScroll} contentContainerStyle={[styles.card, local.form]}
-              keyboardShouldPersistTaps="handled">
-              <Text style={styles.label}>{network.label}</Text>
-              <TextInput accessibilityLabel="Wi-Fi password" placeholder="Wi-Fi password"
-                placeholderTextColor={colors.muted} style={styles.input} value={password}
-                secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={64}
-                onChangeText={setPassword} onSubmitEditing={() => {
-                  if (password) request('select', network, password);
-                }} />
-              <View style={styles.row}>
-                <Button label="Connect" disabled={!password} onPress={() => request('select', network, password)} />
-                <Button label="Back" onPress={() => { setNetwork(null); setPassword(''); setError(''); }} />
-              </View>
+            <ScrollView style={local.formScroll} keyboardShouldPersistTaps="handled">
+              <PixelView style={[styles.card, local.form]}>
+                <Text style={styles.label}>{network.label}</Text>
+                <PixelInput accessibilityLabel="Wi-Fi password" placeholder="Wi-Fi password"
+                  placeholderTextColor={colors.muted} value={password}
+                  secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={64}
+                  onChangeText={setPassword} onSubmitEditing={() => {
+                    if (password) request('select', network, password);
+                  }} />
+                <View style={styles.row}>
+                  <Button label="Connect" disabled={!password} onPress={() => request('select', network, password)} />
+                  <Button label="Back" onPress={() => { setNetwork(null); setPassword(''); setError(''); }} />
+                </View>
+              </PixelView>
             </ScrollView>
           ) : (
             <FlatList data={items} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
@@ -113,9 +115,8 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
                 const disabled = item.selected || item.selectable === false;
                 const color = item.selected ? colors.signal : colors.muted;
                 return (
-                  <Pressable accessibilityRole="button" accessibilityState={{ selected: item.selected, disabled }}
+                  <PixelPressable accessibilityRole="button" accessibilityState={{ selected: item.selected, disabled }}
                     disabled={disabled} onPress={() => choose(item)}
-                    android_ripple={{ color: colors.ripple, foreground: true }}
                     style={({ pressed, focused }) => [styles.dockTile, local.tile,
                       item.selected && { borderColor: colors.signal },
                       (pressed || focused) && styles.dockTilePressed]}>
@@ -126,11 +127,11 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
                     </View>
                     {item.strength != null && <Text style={styles.readout}>{item.strength}%</Text>}
                     {item.selected && <Icon name="check" color={color} size={18} />}
-                  </Pressable>
+                  </PixelPressable>
                 );
               }} />
           )}
-        </View>
+        </PixelView>
       </SafeAreaView>
     </Modal>
   );

@@ -27,6 +27,14 @@ export function PixelGrid({ id, color, spacing, radius, style }) {
   );
 }
 
+const textureInset = { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4 };
+
+export function DotTexture({ id, color }) {
+  const { mode, colors } = useTheme();
+  return <PixelGrid id={id} color={color ?? (mode === 'dark' ? colors.panelRaised : colors.line)}
+    spacing={3} radius={0.48} style={textureInset} />;
+}
+
 export const DotMeter = memo(function DotMeter({ value, height = 6, style, color, trackColor }) {
   const { colors } = useTheme();
   const percent = unitInterval(value / 100) * 100;
