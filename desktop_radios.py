@@ -43,6 +43,15 @@ def enabled(label):
     raise RadioError(f"{label} state is unavailable on the desktop.")
 
 
+def read_state(label):
+    if not available(label):
+        return None
+    try:
+        return enabled(label)
+    except (OSError, subprocess.SubprocessError, RadioError):
+        return None
+
+
 def toggle(label):
     if not available(label):
         raise RadioError(f"{label} control is unavailable on the desktop.")

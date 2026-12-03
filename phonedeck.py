@@ -108,14 +108,22 @@ class Panel(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_client():
             return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
-        if self.path == "/connection":
+        if self.path in ("/connection", "/connection?radios=1"):
+            shortcuts = []
+            for label, command in apps.items():
+                shortcut = {
+                    "label": label,
+                    "available": bool(command) or desktop_radios.available(label),
+                    "picker": desktop_devices.picker(label),
+                    "settingsAvailable": bool(radio_settings.get(label)),
+                }
+                if self.path == "/connection?radios=1" and label in radio_settings:
+                    shortcut["enabled"] = desktop_radios.read_state(label)
+                shortcuts.append(shortcut)
             return self.respond(200, {
                 "token": self.server.token,
                 "mouse": self.server.mouse.error,
-                "shortcuts": [{"label": label, "available": bool(command) or desktop_radios.available(label),
-                               "picker": desktop_devices.picker(label),
-                               "settingsAvailable": bool(radio_settings.get(label))}
-                              for label, command in apps.items()],
+                "shortcuts": shortcuts,
             })
         if self.path == "/processes":
             try:
@@ -204,7 +212,10 @@ class Panel(BaseHTTPRequestHandler):
                 enabled = desktop_radios.toggle(label)
             except desktop_radios.RadioError as error:
                 return self.respond(503, {"error": str(error)})
-            return self.respond(200, {"message": f"{label} turned {'on' if enabled else 'off'}."})
+            return self.respond(200, {
+                "message": f"{label} turned {'on' if enabled else 'off'}.",
+                "enabled": enabled,
+            })
         else:
             command = apps.get(label)
         if not command:

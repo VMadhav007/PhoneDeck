@@ -1,9 +1,11 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { send, useFeed } from './bridge';
 import DevicePicker from './DevicePicker';
 import { DotHistory, DotMeter } from './Indicators';
+import ScanOrbit from './ScanOrbit';
 import { Button, fonts, Icon, Message, PixelUnderline, themes, units, useDeckLayout, useTheme } from './ui';
 
 const shortcutIcons = new Map(Object.entries({
@@ -19,7 +21,7 @@ const dockGap = 8;
 export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
   const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
-  const connection = useFeed('/connection', active, 2500, canUpdate);
+  const connection = useFeed('/connection?radios=1', active, 2500, canUpdate);
   const { contentWidth, fontScale, landscape } = useDeckLayout();
   const [viewportHeight, setViewportHeight] = useState(0);
   const launching = useRef(false);
@@ -55,6 +57,7 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
     try {
       const result = await send('/launch', [['app', label], ['action', action]]);
       setMessage({ text: result.message });
+      if (typeof result.enabled === 'boolean') connection.refresh();
     } catch (error) {
       setMessage({ text: error.message, error: true });
     } finally {
@@ -71,8 +74,11 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
     ]);
   }
 
-  function openOptions(label, picker, settingsAvailable) {
+  function openOptions(label, picker, settingsAvailable, longPress = false) {
     if (!active || !canUpdate()) return;
+    if (longPress && (label === 'Wi-Fi' || label === 'Bluetooth')) {
+      impactAsync(ImpactFeedbackStyle.Medium).catch(() => {});
+    }
     if (picker) setDevicePicker({ label, kind: picker, settingsAvailable });
     else launch(label, 'settings');
   }
@@ -99,30 +105,32 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
         snapToInterval={rowStride} disableIntervalMomentum decelerationRate="fast" overScrollMode="never">
         {rows.map((row, index) => (
           <View key={row[0].label} style={local.dockRow}>
-            {row.map(({ label, available, settingsAvailable, picker }, column) => {
+            {row.map(({ label, available, settingsAvailable, picker, enabled }, column) => {
               const hasOptions = Boolean(picker || settingsAvailable);
               const disabled = (!available && !hasOptions) || Boolean(pending);
-              const openLongPress = hasOptions ? () => openOptions(label, picker, settingsAvailable) : undefined;
+              const radioStateKnown = typeof enabled === 'boolean';
               return (
-                <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
+                <Pressable key={label} accessibilityRole={radioStateKnown ? 'togglebutton' : 'button'}
+                  accessibilityLabel={label}
                   accessibilityHint={picker ? 'Long press to choose a desktop device' :
                     settingsAvailable ? 'Long press to open desktop settings' : undefined}
                   accessibilityActions={hasOptions ? [{ name: 'options', label: 'Open options' }] : undefined}
                   onAccessibilityAction={hasOptions ? ({ nativeEvent: { actionName } }) => {
-                    if (actionName === 'options') openLongPress();
+                    if (actionName === 'options') openOptions(label, picker, settingsAvailable);
                   } : undefined}
-                  accessibilityState={{ disabled, busy: label === pending }}
+                  accessibilityState={{ disabled, busy: label === pending, checked: radioStateKnown ? enabled : undefined }}
                   disabled={disabled} onPress={available ? () => open(label) : undefined}
-                  onLongPress={openLongPress}
+                  onLongPress={hasOptions ? () => openOptions(label, picker, settingsAvailable, true) : undefined}
                   android_ripple={{ color: colors.ripple, foreground: true }}
                   style={({ pressed, focused }) => [styles.dockTile, local.dockShortcut, {
                     width: tileWidth, height: rowHeight,
                   }, !available && !hasOptions && local.shortcutDisabled,
-                    (pressed || focused) && styles.dockTilePressed]}>
+                    (pressed || focused) && styles.dockTilePressed, enabled && local.dockRadioOn]}>
                   <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
-                    color={(index + column) % 2 === 0 ? colors.signal : colors.muted} />
+                    color={enabled ? colors.ink : (index + column) % 2 === 0 ? colors.signal : colors.muted} />
                   <Text numberOfLines={1}
-                    style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact]}>
+                    style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact,
+                      enabled && local.dockRadioOnLabel]}>
                     {label === pending ? label + '…' : label}
                   </Text>
                 </Pressable>
@@ -228,6 +236,7 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
 });
 
 const processGridPadding = 20;
+const processSortTransitionMs = 200;
 const compareProcessNames = new Intl.Collator().compare;
 
 function rankProcesses(groups, metric, columns) {
@@ -297,6 +306,7 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
   const deferRefresh = useCallback(() => { refreshAfter.current = performance.now() + 200; }, []);
   const { data, error, refresh } = useFeed('/processes', active, 2000, canRefresh);
   const [sort, setSort] = useState('cpu');
+  const [switchingSort, setSwitchingSort] = useState(false);
   const [selected, setSelected] = useState('');
   const [status, setStatus] = useState(null);
   const [ending, setEnding] = useState(false);
@@ -315,8 +325,16 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
   const group = data?.groups.find(item => item.name === selected);
   const eligible = group?.members.filter(row => row.endable) || [];
   useEffect(() => {
-    if (!active) setSelected('');
+    if (!active) {
+      setSelected('');
+      setSwitchingSort(false);
+    }
   }, [active]);
+  useEffect(() => {
+    if (!active || !switchingSort) return;
+    const timer = setTimeout(() => setSwitchingSort(false), processSortTransitionMs);
+    return () => clearTimeout(timer);
+  }, [active, sort, switchingSort]);
   const openGroup = useCallback(name => {
     if (!active || !canOpen()) return;
     setStatus(null);
@@ -337,10 +355,11 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
     'Reading processes…';
 
   function changeSort(metric) {
-    if (metric === sort || !canUpdate()) return;
+    if (!active || metric === activeSort || !canUpdate()) return;
     deferRefresh();
     processList.current?.scrollToOffset({ offset: 0, animated: false });
     setSort(metric);
+    setSwitchingSort(true);
   }
 
   function confirm(rows, all) {
@@ -383,10 +402,19 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
             onPress={() => changeSort('ram')} />
         </View>
       </View>
-      <FlatList ref={processList} data={rows} keyExtractor={item => item.rank}
-        contentContainerStyle={local.processGrid}
-        windowSize={7} onScrollBeginDrag={deferRefresh} onScroll={deferRefresh} scrollEventThrottle={64}
-        renderItem={renderRow} />
+      <View style={local.fill}>
+        <FlatList ref={processList} data={rows} keyExtractor={item => item.rank}
+          contentContainerStyle={local.processGrid}
+          importantForAccessibility={switchingSort ? 'no-hide-descendants' : 'auto'}
+          windowSize={7} onScrollBeginDrag={deferRefresh} onScroll={deferRefresh} scrollEventThrottle={64}
+          renderItem={renderRow} />
+        {active && switchingSort && (
+          <View style={local.processSortLoader} accessible accessibilityRole="progressbar"
+            accessibilityLabel={`Sorting processes by ${activeSort.toUpperCase()}`} accessibilityState={{ busy: true }}>
+            <ScanOrbit reduceMotion={reduceMotion} />
+          </View>
+        )}
+      </View>
       <Modal visible={active && Boolean(selected)} statusBarTranslucent navigationBarTranslucent
         animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => { if (!ending) setSelected(''); }}>
         <SafeAreaView style={styles.app}>
@@ -444,6 +472,8 @@ function makeViewStyles({ colors, styles }) {
     dockGrid: { gap: dockGap },
     dockRow: { flexDirection: 'row', gap: dockGap },
     dockShortcut: { minHeight: 0, padding: 4, gap: 3 },
+    dockRadioOn: { backgroundColor: colors.signal },
+    dockRadioOnLabel: { color: colors.ink },
     shortcutDisabled: { opacity: 0.48 },
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -470,6 +500,8 @@ function makeViewStyles({ colors, styles }) {
     sortLabel: { fontFamily: fonts.mono },
     sortIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
     processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 62, gap: 8 },
+    processSortLoader: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: colors.background },
     processGridRow: { flexDirection: 'row', gap: 8 },
     processTile: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 12, minHeight: 60,
       paddingHorizontal: 12, paddingVertical: 8 },

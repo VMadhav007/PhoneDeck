@@ -86,10 +86,10 @@ const underline = StyleSheet.create({
   pixel: { width: 4, height: 3 },
 });
 
-export function Button({ label, onPress, disabled = false, selected, danger = false,
+export function Button({ label, onPress, disabled = false, selected, danger = false, accent = false,
   icon, iconOnly = false, style, role = 'button' }) {
   const { colors, styles } = useTheme();
-  const foreground = selected ? colors.ink : danger ? colors.danger : colors.text;
+  const foreground = selected ? colors.ink : danger ? colors.danger : accent ? colors.signal : colors.text;
   return (
     <Pressable
       accessibilityRole={role}

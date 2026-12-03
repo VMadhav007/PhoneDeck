@@ -112,7 +112,9 @@ def scan_wifi():
 
 
 def select_wifi(identifier, password):
-    from gi.repository import Gio, GLib
+    import gi
+    gi.require_version("NM", "1.0")
+    from gi.repository import Gio, GLib, NM
 
     entry = next((entry for entry in wifi_access_points() if entry[0]["id"] == identifier), None)
     if not entry:
@@ -125,10 +127,12 @@ def select_wifi(identifier, password):
     if item["passwordRequired"] and not password:
         raise ValueError("A Wi-Fi password is required.")
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    # NM.Device.get_path() returns the hardware path. Activation takes the D-Bus object path.
+    device_path = NM.Object.get_path(device)
     settings_path = None
     if profile:
         active, = bus_call(bus, NM_SERVICE, NM_ROOT, NM_SERVICE, "ActivateConnection",
-                           "(ooo)", (profile.get_path(), device.get_path(), identifier))
+                           "(ooo)", (profile.get_path(), device_path, identifier))
     else:
         settings = {"802-11-wireless": {"ssid": GLib.Variant("ay", ssid)}}
         if security != "open":
@@ -139,7 +143,7 @@ def select_wifi(identifier, password):
         settings_path, active, _ = bus_call(
             bus, NM_SERVICE, NM_ROOT, NM_SERVICE, "AddAndActivateConnection2",
             "(a{sa{sv}}ooa{sv})",
-            (settings, device.get_path(), identifier, {"persist": GLib.Variant("s", "memory")}),
+            (settings, device_path, identifier, {"persist": GLib.Variant("s", "memory")}),
         )
     try:
         deadline = monotonic() + 22

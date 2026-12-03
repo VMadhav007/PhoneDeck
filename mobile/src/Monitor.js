@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
-import HexSpinner from './HexSpinner';
+import ScanOrbit from './ScanOrbit';
 import { send, useFeed } from './bridge';
 import { fonts, Icon, PixelUnderline, units, useDeckLayout, useTheme } from './ui';
 
@@ -157,7 +157,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
       {showLoader && (
         <View style={local.loaderOverlay} accessible accessibilityRole="progressbar"
           accessibilityLabel={loadingLabel} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
-          <HexSpinner color={colors.signal} reduceMotion={reduceMotion} />
+          <ScanOrbit reduceMotion={reduceMotion} />
         </View>
       )}
     </View>
@@ -184,7 +184,8 @@ const local = StyleSheet.create({
   brightnessLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cardTitle: { fontFamily: fonts.display },
   value: { fontFamily: fonts.display, fontSize: 24, includeFontPadding: false },
-  loaderOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.32)' },
+  loaderOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.32)' },
   slider: { height: 48 },
   compactSlider: { height: 44 },
   sliderArea: { flex: 1, minWidth: 0 },

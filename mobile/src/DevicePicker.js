@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send } from './bridge';
-import HexSpinner from './HexSpinner';
+import ScanOrbit from './ScanOrbit';
 import { Button, Icon, Message, useTheme } from './ui';
 
 const pickers = {
@@ -14,6 +14,7 @@ const pickers = {
 export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMotion }) {
   const { colors, styles } = useTheme();
   const { title, icon, empty } = pickers[kind];
+  const popup = kind === 'wifi' || kind === 'bluetooth';
   const mounted = useRef(false);
   const pending = useRef(false);
   const [items, setItems] = useState([]);
@@ -65,14 +66,20 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
   }
 
   return (
-    <Modal visible statusBarTranslucent navigationBarTranslucent
+    <Modal visible transparent={popup} statusBarTranslucent navigationBarTranslucent
       animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
-      <SafeAreaView style={styles.app}>
-        <View style={[styles.frame, styles.content, local.frame]}>
+      <SafeAreaView style={popup ? local.overlay : styles.app}>
+        {popup && <Pressable accessible={false} importantForAccessibility="no-hide-descendants"
+          style={StyleSheet.absoluteFill} onPress={onClose} />}
+        <View accessibilityViewIsModal={popup}
+          style={popup ? [styles.card, local.popup] : [styles.frame, styles.content, local.frame]}>
           <View style={styles.split}>
             <Text accessibilityRole="header" style={[styles.heading, local.title]} numberOfLines={1}>{title}</Text>
             <View style={styles.row}>
-              <Button label={kind === 'audio' ? 'Refresh' : 'Scan again'} disabled={Boolean(busy) || Boolean(network)}
+              {onOpenSettings && <Button label="Desktop settings" icon="sliders" iconOnly
+                disabled={Boolean(busy)} onPress={onOpenSettings} />}
+              <Button label={popup ? 'Scan again' : 'Refresh'} icon={popup ? 'scan' : undefined}
+                iconOnly={popup} accent={popup} disabled={Boolean(busy) || Boolean(network)}
                 onPress={() => request('scan')} />
               <Button label="Close device picker" icon="x" iconOnly onPress={onClose} />
             </View>
@@ -80,11 +87,12 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
           <Message error>{error}</Message>
           {busy ? (
             <View style={local.status}>
-              <HexSpinner inline color={colors.signal} reduceMotion={reduceMotion} />
+              <ScanOrbit reduceMotion={reduceMotion} />
               <Text accessibilityLiveRegion="polite" style={styles.muted}>{busy}</Text>
             </View>
           ) : network ? (
-            <View style={[styles.card, local.form]}>
+            <ScrollView style={local.formScroll} contentContainerStyle={[styles.card, local.form]}
+              keyboardShouldPersistTaps="handled">
               <Text style={styles.label}>{network.label}</Text>
               <TextInput accessibilityLabel="Wi-Fi password" placeholder="Wi-Fi password"
                 placeholderTextColor={colors.muted} style={styles.input} value={password}
@@ -96,7 +104,7 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
                 <Button label="Connect" disabled={!password} onPress={() => request('select', network, password)} />
                 <Button label="Back" onPress={() => { setNetwork(null); setPassword(''); setError(''); }} />
               </View>
-            </View>
+            </ScrollView>
           ) : (
             <FlatList data={items} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
               contentContainerStyle={local.list}
@@ -122,8 +130,6 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
                 );
               }} />
           )}
-          {onOpenSettings && <Button label="Desktop settings" icon="sliders" disabled={Boolean(busy)}
-            onPress={onOpenSettings} style={local.desktopSettings} />}
         </View>
       </SafeAreaView>
     </Modal>
@@ -131,12 +137,15 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
 }
 
 const local = StyleSheet.create({
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20,
+    backgroundColor: '#00000099' },
+  popup: { width: '100%', maxWidth: 560, height: '88%', maxHeight: 480, padding: 12, gap: 8 },
   frame: { maxWidth: 920, paddingVertical: 12, gap: 8 },
   title: { flexShrink: 1, fontSize: 32, lineHeight: 36 },
   status: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   list: { gap: 8, paddingBottom: 8 },
   tile: { flexDirection: 'row', justifyContent: 'flex-start', minHeight: 54, gap: 10 },
   identity: { flex: 1, minWidth: 0, gap: 4 },
+  formScroll: { flex: 1 },
   form: { maxWidth: 440, width: '100%', alignSelf: 'center' },
-  desktopSettings: { alignSelf: 'flex-start' },
 });
