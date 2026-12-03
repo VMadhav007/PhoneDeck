@@ -5,7 +5,7 @@ const address = 'http://127.0.0.1:' + port;
 
 async function request(path, fields) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  const timeout = setTimeout(() => controller.abort(), path === '/monitor' && fields ? 45000 : 9000);
   const headers = { 'X-PhoneDeck': 'app' };
   const options = { headers, signal: controller.signal };
   if (fields) {

@@ -1,6 +1,6 @@
 # PhoneDeck
 
-PhoneDeck is an Android app with five views for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, and Clock provides a fullscreen display, alarm, timer, and stopwatch.
+PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, and Clock provides a fullscreen display, alarm, timer, and stopwatch.
 
 ## Develop on Android over USB
 
@@ -28,3 +28,9 @@ PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock t
 Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC. The volume slider controls the default desktop audio output via WirePlumber or PulseAudio when available.
 
 Processes uses the same RAM calculation as GNOME System Monitor's Memory column on Linux. Compare individual readings by PID in the group details. The group total adds the readings for its members. A dash means a reading is unavailable, and ≥ marks a group with some unavailable readings.
+
+## Monitor control
+
+The Monitor panel uses `ddcutil` on Linux to control a Lenovo Legion R24e over HDMI or DisplayPort. Enable DDC/CI in the monitor’s Port Settings. The desktop user needs read and write access to the corresponding `/dev/i2c-*` device. If the device is missing, load the kernel module with `sudo modprobe i2c-dev`. Run `ddcutil detect` as your desktop user to confirm the display is reachable.
+
+Brightness is available in Standard and Custom FPS2. The other hardware game modes lock the slider. Custom FPS2 samples the picture settings the R24e exposes over DDC/CI, then applies them in Standard with your Standard brightness. The monitor briefly shows FPS2 during the copy. Selecting Standard restores the picture settings saved before applying Custom FPS2 and keeps the current brightness. Use the monitor’s menu for controls its firmware only exposes there.

@@ -9,6 +9,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Dock, Metrics, Processes } from './DesktopViews';
 import Clock from './Clock';
 import Music from './Music';
+import Monitor from './Monitor';
 import { Button, DeckLayoutContext, fonts, Icon, ThemeContext, themes, useTheme } from './ui';
 
 const pages = [
@@ -16,6 +17,7 @@ const pages = [
   { label: 'Music', icon: 'music' },
   { label: 'Metrics', icon: 'activity' },
   { label: 'Processes', icon: 'list' },
+  { label: 'Monitor', icon: 'monitor' },
   { label: 'Clock', icon: 'clock' },
 ];
 const clockPage = pages.length - 1;
@@ -154,6 +156,7 @@ function PhoneDeck({ onToggleMode }) {
     <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Metrics active={foreground && page === 2} canUpdate={canUpdate} />,
     <Processes active={foreground && page === 3} canUpdate={canUpdate} canOpen={canOpenProcess} reduceMotion={reduceMotion} />,
+    <Monitor active={foreground && page === 4} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Clock foreground={foreground} visible={page === clockPage} openMusic={openMusic}
       hideControls={hideClockControls} setHideControls={toggleClockControls} reduceMotion={reduceMotion} />,
   ];
@@ -266,7 +269,7 @@ const local = StyleSheet.create({
     alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
   grip: { width: 36, height: 4, borderRadius: 2 },
   dockPosition: { position: 'absolute', bottom: 8, left: 8, right: 8, alignItems: 'center' },
-  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 490,
+  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 570,
     padding: 4, gap: 4, borderWidth: 1, borderRadius: 8 },
   tabs: { flex: 1, flexDirection: 'row' },
   tab: { flex: 1, minHeight: 48, padding: 4,

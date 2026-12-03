@@ -5,6 +5,7 @@ import os
 from pc_processes import Processes
 import pc_metrics
 import desktop_media
+from desktop_monitor import Monitor, MonitorError, MonitorConflict
 import secrets
 import subprocess
 import sys
@@ -94,6 +95,11 @@ class Panel(BaseHTTPRequestHandler):
                 return self.respond(503, {"error": "Process readings unavailable."})
         if self.path == "/metrics":
             return self.respond(200, self.server.metrics.sample())
+        if self.path == "/monitor":
+            try:
+                return self.respond(200, self.server.monitor.state())
+            except MonitorError as error:
+                return self.respond(503, {"error": str(error)})
         if self.path == "/media":
             try:
                 return self.respond(200, desktop_media.state())
@@ -104,7 +110,7 @@ class Panel(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_client():
             return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
-        if self.path not in ("/launch", "/media", "/processes/end"):
+        if self.path not in ("/launch", "/media", "/monitor", "/processes/end"):
             return self.respond(404, {"error": "Unknown endpoint."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -115,6 +121,17 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(400, {"error": "Invalid form."})
         if fields.get("token") != [self.server.token]:
             return self.respond(403, {"error": "The desktop bridge restarted. Try again."})
+        if self.path == "/monitor":
+            try:
+                [action] = fields.get("action", [])
+                [value] = fields.get("value", [])
+                return self.respond(200, self.server.monitor.command(action, value))
+            except ValueError:
+                return self.respond(400, {"error": "Invalid monitor command."})
+            except MonitorConflict as error:
+                return self.respond(409, {"error": str(error)})
+            except MonitorError as error:
+                return self.respond(503, {"error": str(error)})
         if self.path == "/processes/end":
             try:
                 result = self.server.processes.end(fields.get("group", [""])[0], fields.get("target", []))
@@ -163,6 +180,7 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server:
         server.processes = Processes()
         server.metrics = pc_metrics.Metrics()
+        server.monitor = Monitor()
         server.token = secrets.token_hex(32)
         print(f"PhoneDeck bridge listening on 127.0.0.1:{server.server_port}.", flush=True)
         if args.usb:
