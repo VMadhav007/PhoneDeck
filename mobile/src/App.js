@@ -166,7 +166,7 @@ function PhoneDeck({ onToggleMode }) {
   }
 
   const screens = [
-    <Dock active={foreground && page === 0} canUpdate={canUpdate} />,
+    <Dock active={foreground && page === 0} canUpdate={canUpdate} reduceMotion={reduceMotion} />,
     <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Metrics active={foreground && page === 2} canUpdate={canUpdate} />,
     <Processes active={foreground && page === 3} canUpdate={canUpdate} canOpen={canOpenProcess} reduceMotion={reduceMotion} />,

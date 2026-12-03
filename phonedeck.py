@@ -4,8 +4,10 @@ import os
 from contextlib import closing
 
 from pc_processes import Processes
+import desktop_devices
 import pc_metrics
 import desktop_media
+import desktop_radios
 from desktop_monitor import Monitor, MonitorError, MonitorConflict
 from desktop_mouse import Mouse, MouseError
 import secrets
@@ -19,6 +21,7 @@ from urllib.parse import parse_qs
 from usb import METRO_PORT, run_usb
 
 # Each entry is a button label followed by the desktop command and its arguments.
+radio_settings = {}
 if sys.platform == "win32":
     apps = {
         "Files": ["explorer.exe", str(Path.home())],
@@ -60,6 +63,14 @@ else:
         "Screen Off": installed(screen_off) if gnome or os.getenv("XDG_SESSION_TYPE") == "x11" else None,
         "Lock": installed(["xdg-screensaver", "lock"], ["loginctl", "lock-session"]),
         "Settings": installed(["gnome-control-center"], ["systemsettings"], ["xfce4-settings-manager"]),
+        "Wi-Fi": None,
+        "Bluetooth": None,
+        "Crunchyroll": installed(["xdg-open", "https://www.crunchyroll.com/"]),
+        "JioHotstar": installed(["xdg-open", "https://www.hotstar.com/in"]),
+    }
+    radio_settings = {
+        "Wi-Fi": installed(["gnome-control-center", "wifi"]),
+        "Bluetooth": installed(["gnome-control-center", "bluetooth"], ["blueman-manager"]),
     }
 
 class Panel(BaseHTTPRequestHandler):
@@ -101,7 +112,9 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(200, {
                 "token": self.server.token,
                 "mouse": self.server.mouse.error,
-                "shortcuts": [{"label": label, "available": bool(command)}
+                "shortcuts": [{"label": label, "available": bool(command) or desktop_radios.available(label),
+                               "picker": desktop_devices.picker(label),
+                               "settingsAvailable": bool(radio_settings.get(label))}
                               for label, command in apps.items()],
             })
         if self.path == "/processes":
@@ -126,7 +139,7 @@ class Panel(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_client():
             return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
-        if self.path not in ("/launch", "/media", "/monitor", "/mouse", "/processes/end"):
+        if self.path not in ("/launch", "/media", "/monitor", "/mouse", "/processes/end", "/devices"):
             return self.respond(404, {"error": "Unknown endpoint."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -137,6 +150,13 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(400, {"error": "Invalid form."})
         if fields.get("token") != [self.server.token]:
             return self.respond(403, {"error": "The desktop bridge restarted. Try again."})
+        if self.path == "/devices":
+            try:
+                return self.respond(200, desktop_devices.command(fields))
+            except ValueError:
+                return self.respond(400, {"error": "Invalid device request or Wi-Fi password."})
+            except desktop_devices.DeviceError as error:
+                return self.respond(503, {"error": str(error)})
         if self.path == "/mouse":
             try:
                 self.server.mouse.command(fields)
@@ -172,7 +192,21 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(200, {})
 
         label = fields.get("app", [""])[0]
-        command = apps.get(label)
+        action = fields.get("action", ["open"])
+        if action == ["settings"]:
+            command = radio_settings.get(label)
+            if not command:
+                return self.respond(400, {"error": "Settings shortcut unavailable."})
+        elif action != ["open"]:
+            return self.respond(400, {"error": "Invalid shortcut action."})
+        elif label in radio_settings:
+            try:
+                enabled = desktop_radios.toggle(label)
+            except desktop_radios.RadioError as error:
+                return self.respond(503, {"error": str(error)})
+            return self.respond(200, {"message": f"{label} turned {'on' if enabled else 'off'}."})
+        else:
+            command = apps.get(label)
         if not command:
             return self.respond(400, {"error": "Shortcut unavailable."})
         try:
@@ -181,7 +215,7 @@ class Panel(BaseHTTPRequestHandler):
                 message = "Screen blanking requested. Press Shift on the PC to wake it."
             else:
                 subprocess.Popen(command, stdin=subprocess.DEVNULL)
-                message = f"Launch requested for {label}."
+                message = f"Opening {label} settings." if action == ["settings"] else f"Launch requested for {label}."
         except (OSError, subprocess.SubprocessError) as error:
             print(error, file=sys.stderr)
             return self.respond(503, {"error": f"Could not launch {label}. Check the desktop terminal."})

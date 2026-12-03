@@ -49,7 +49,7 @@ const dots = rowCounts.flatMap((count, row) => Array.from({ length: count }, (_,
   still: dotOpacity(row, column, 0.12),
 })));
 
-export default function HexSpinner({ color, reduceMotion }) {
+export default function HexSpinner({ color, reduceMotion, inline = false }) {
   const progress = useRef(new Animated.Value(0)).current;
   const opacities = useMemo(() => dots.map(dot =>
     progress.interpolate({ inputRange: phases, outputRange: dot.frames })), [progress]);
@@ -66,7 +66,8 @@ export default function HexSpinner({ color, reduceMotion }) {
   }, [progress, reduceMotion]);
 
   return (
-    <View style={styles.matrix} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+    <View style={[styles.matrix, !inline && styles.centered]} pointerEvents="none"
+      importantForAccessibility="no-hide-descendants">
       {dots.map(({ left, top, still }, index) => (
         <Animated.View key={index} style={[styles.dot, {
           left, top, backgroundColor: color, opacity: reduceMotion ? still : opacities[index],
@@ -77,7 +78,8 @@ export default function HexSpinner({ color, reduceMotion }) {
 }
 
 const styles = StyleSheet.create({
-  matrix: { position: 'absolute', top: '50%', start: '50%', width: size, height: size,
+  matrix: { width: size, height: size },
+  centered: { position: 'absolute', top: '50%', start: '50%',
     transform: [{ translateX: I18nManager.isRTL ? size / 2 : -size / 2 }, { translateY: -size / 2 }] },
   dot: { position: 'absolute', width: dotSize, height: dotSize, borderRadius: dotSize / 2 },
 });

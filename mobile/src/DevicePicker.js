@@ -1,0 +1,142 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { send } from './bridge';
+import HexSpinner from './HexSpinner';
+import { Button, Icon, Message, useTheme } from './ui';
+
+const pickers = {
+  wifi: { title: 'Wi-Fi networks', icon: 'wifi', empty: 'No networks found.' },
+  bluetooth: { title: 'Bluetooth devices', icon: 'bluetooth', empty: 'No devices found. Put your device in pairing mode and scan again.' },
+  audio: { title: 'Audio output', icon: 'volume-2', empty: 'No desktop audio outputs found.' },
+};
+
+export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMotion }) {
+  const { colors, styles } = useTheme();
+  const { title, icon, empty } = pickers[kind];
+  const mounted = useRef(false);
+  const pending = useRef(false);
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState('Loading…');
+  const [error, setError] = useState('');
+  const [network, setNetwork] = useState(null);
+  const [password, setPassword] = useState('');
+
+  const request = useCallback(async (action, item, secret = '') => {
+    if (pending.current) return;
+    pending.current = true;
+    setError('');
+    setBusy(action === 'scan' ? (kind === 'audio' ? 'Loading…' : 'Scanning…') :
+      kind === 'bluetooth' && !item.paired ? 'Pairing… Check the desktop for a pairing prompt.' :
+        kind === 'audio' ? 'Switching output…' : 'Connecting…');
+    try {
+      const fields = [['kind', kind], ['action', action]];
+      if (item) fields.push(['id', item.id]);
+      if (secret) fields.push(['password', secret]);
+      const result = await send('/devices', fields);
+      if (mounted.current) {
+        setItems(result.items);
+        setNetwork(null);
+        setPassword('');
+      }
+    } catch (failure) {
+      if (mounted.current) setError(failure.message);
+    } finally {
+      pending.current = false;
+      if (mounted.current) setBusy('');
+    }
+  }, [kind]);
+
+  useEffect(() => {
+    mounted.current = true;
+    request('scan');
+    return () => { mounted.current = false; };
+  }, [request]);
+
+  function choose(item) {
+    if (pending.current || item.selected || item.selectable === false) return;
+    setError('');
+    if (item.passwordRequired) {
+      setNetwork(item);
+      setPassword('');
+    } else {
+      request('select', item);
+    }
+  }
+
+  return (
+    <Modal visible statusBarTranslucent navigationBarTranslucent
+      animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
+      <SafeAreaView style={styles.app}>
+        <View style={[styles.frame, styles.content, local.frame]}>
+          <View style={styles.split}>
+            <Text accessibilityRole="header" style={[styles.heading, local.title]} numberOfLines={1}>{title}</Text>
+            <View style={styles.row}>
+              <Button label={kind === 'audio' ? 'Refresh' : 'Scan again'} disabled={Boolean(busy) || Boolean(network)}
+                onPress={() => request('scan')} />
+              <Button label="Close device picker" icon="x" iconOnly onPress={onClose} />
+            </View>
+          </View>
+          <Message error>{error}</Message>
+          {busy ? (
+            <View style={local.status}>
+              <HexSpinner inline color={colors.signal} reduceMotion={reduceMotion} />
+              <Text accessibilityLiveRegion="polite" style={styles.muted}>{busy}</Text>
+            </View>
+          ) : network ? (
+            <View style={[styles.card, local.form]}>
+              <Text style={styles.label}>{network.label}</Text>
+              <TextInput accessibilityLabel="Wi-Fi password" placeholder="Wi-Fi password"
+                placeholderTextColor={colors.muted} style={styles.input} value={password}
+                secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={64}
+                onChangeText={setPassword} onSubmitEditing={() => {
+                  if (password) request('select', network, password);
+                }} />
+              <View style={styles.row}>
+                <Button label="Connect" disabled={!password} onPress={() => request('select', network, password)} />
+                <Button label="Back" onPress={() => { setNetwork(null); setPassword(''); setError(''); }} />
+              </View>
+            </View>
+          ) : (
+            <FlatList data={items} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
+              contentContainerStyle={local.list}
+              ListEmptyComponent={error ? null : <Message>{empty}</Message>}
+              renderItem={({ item }) => {
+                const disabled = item.selected || item.selectable === false;
+                const color = item.selected ? colors.signal : colors.muted;
+                return (
+                  <Pressable accessibilityRole="button" accessibilityState={{ selected: item.selected, disabled }}
+                    disabled={disabled} onPress={() => choose(item)}
+                    android_ripple={{ color: colors.ripple, foreground: true }}
+                    style={({ pressed, focused }) => [styles.dockTile, local.tile,
+                      item.selected && { borderColor: colors.signal },
+                      (pressed || focused) && styles.dockTilePressed]}>
+                    <Icon name={icon} color={color} />
+                    <View style={local.identity}>
+                      <Text style={styles.label} numberOfLines={1}>{item.label}</Text>
+                      {item.detail && <Text style={styles.caption}>{item.detail}</Text>}
+                    </View>
+                    {item.strength != null && <Text style={styles.readout}>{item.strength}%</Text>}
+                    {item.selected && <Icon name="check" color={color} size={18} />}
+                  </Pressable>
+                );
+              }} />
+          )}
+          {onOpenSettings && <Button label="Desktop settings" icon="sliders" disabled={Boolean(busy)}
+            onPress={onOpenSettings} style={local.desktopSettings} />}
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const local = StyleSheet.create({
+  frame: { maxWidth: 920, paddingVertical: 12, gap: 8 },
+  title: { flexShrink: 1, fontSize: 32, lineHeight: 36 },
+  status: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  list: { gap: 8, paddingBottom: 8 },
+  tile: { flexDirection: 'row', justifyContent: 'flex-start', minHeight: 54, gap: 10 },
+  identity: { flex: 1, minWidth: 0, gap: 4 },
+  form: { maxWidth: 440, width: '100%', alignSelf: 'center' },
+  desktopSettings: { alignSelf: 'flex-start' },
+});

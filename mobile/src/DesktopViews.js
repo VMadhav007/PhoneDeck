@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send, useFeed } from './bridge';
+import DevicePicker from './DevicePicker';
 import { DotHistory, DotMeter } from './Indicators';
 import { Button, fonts, Icon, Message, PixelUnderline, themes, units, useDeckLayout, useTheme } from './ui';
 
@@ -9,37 +10,55 @@ const shortcutIcons = new Map(Object.entries({
   Terminal: 'terminal', 'VS Code': 'code', Browser: 'globe', Files: 'folder', Spotify: 'music',
   Discord: 'message-circle', Snip: 'scissors', 'Task Manager': 'activity', Mute: 'volume-x',
   'Screen Off': 'monitor', Lock: 'lock', Settings: 'sliders', Notepad: 'file-text', TextEdit: 'edit-3',
-  Calculator: 'hash',
+  Calculator: 'hash', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', Crunchyroll: 'play', JioHotstar: 'monitor',
 }));
 
-export const Dock = memo(function Dock({ active, canUpdate }) {
+const dockVisibleRows = 3;
+const dockGap = 8;
+
+export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
   const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
   const connection = useFeed('/connection', active, 2500, canUpdate);
   const { contentWidth, fontScale, landscape } = useDeckLayout();
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const launching = useRef(false);
   const [pending, setPending] = useState('');
   const [message, setMessage] = useState(null);
+  const [devicePicker, setDevicePicker] = useState(null);
   const shortcuts = connection.data?.shortcuts || [];
-  const rowCount = Math.min(3, shortcuts.length);
-  const columns = Math.max(1, Math.ceil(shortcuts.length / 3));
   const gridWidth = Math.min(880, Math.max(0, contentWidth - 40));
-  const tileWidth = (gridWidth - (columns - 1) * 8) / columns;
+  const columns = gridWidth >= 480 ? 4 : gridWidth >= 320 ? 3 : 2;
+  const tileWidth = (gridWidth - (columns - 1) * dockGap) / columns;
   const compact = landscape && fontScale <= 1.15;
-  const rows = Array.from({ length: rowCount }, (_, index) => shortcuts.slice(
-    Math.ceil(index * shortcuts.length / rowCount),
-    Math.ceil((index + 1) * shortcuts.length / rowCount),
-  ));
+  const rows = Array.from({ length: Math.ceil(shortcuts.length / columns) }, (_, index) =>
+    shortcuts.slice(index * columns, (index + 1) * columns));
+  const rowHeight = viewportHeight
+    ? Math.max(36, Math.floor((viewportHeight - (dockVisibleRows - 1) * dockGap) / dockVisibleRows))
+    : 78;
+  const rowStride = rowHeight + dockGap;
+  const bottomInset = Math.max(0, viewportHeight - dockVisibleRows * rowHeight - (dockVisibleRows - 1) * dockGap);
   const connectionLabel = connection.error ? 'Desktop disconnected' : connection.data ? 'Desktop connected' : 'Connecting to desktop';
+  const feedback = connection.error || message?.text || (connection.data && !shortcuts.length
+    ? 'No desktop shortcuts available.' : connectionLabel);
+  const feedbackError = Boolean(connection.error || message?.error);
 
-  async function launch(label) {
+  useEffect(() => {
+    if (!active) setDevicePicker(null);
+  }, [active]);
+
+  async function launch(label, action = 'open') {
+    if (!active || !canUpdate() || launching.current) return;
+    launching.current = true;
     setPending(label);
     setMessage(null);
     try {
-      const result = await send('/launch', [['app', label]]);
+      const result = await send('/launch', [['app', label], ['action', action]]);
       setMessage({ text: result.message });
     } catch (error) {
       setMessage({ text: error.message, error: true });
     } finally {
+      launching.current = false;
       setPending('');
     }
   }
@@ -52,43 +71,75 @@ export const Dock = memo(function Dock({ active, canUpdate }) {
     ]);
   }
 
+  function openOptions(label, picker, settingsAvailable) {
+    if (!active || !canUpdate()) return;
+    if (picker) setDevicePicker({ label, kind: picker, settingsAvailable });
+    else launch(label, 'settings');
+  }
+
   return (
-    <ScrollView style={local.fill} contentContainerStyle={[styles.content, local.column, compact && local.compactContent]}>
+    <View style={[styles.frame, styles.content, local.column, local.dockContent]}>
       <View style={[local.dockHeader, compact && local.dockHeaderLandscape]}>
         <Text accessibilityRole="header" style={[styles.heading, compact && local.compactHeading]}>
           App Dock
         </Text>
         <View style={local.connection}>
           <View style={[local.statusDot, {
-            backgroundColor: connection.error ? colors.danger : connection.data ? colors.success : colors.muted,
+            backgroundColor: feedbackError ? colors.danger : connection.data ? colors.success : colors.muted,
           }]} />
-          <Text accessibilityLiveRegion="polite" style={local.dockStatus}>{connectionLabel}</Text>
+          <Text accessibilityLiveRegion="polite" numberOfLines={1}
+            style={[local.dockStatus, feedbackError && local.dockError]}>{feedback}</Text>
         </View>
       </View>
-      <Message error>{connection.error}</Message>
-      {connection.data && !shortcuts.length && <Message>No desktop shortcuts available.</Message>}
-      <View style={local.dockGrid}>
+      <ScrollView style={local.dockViewport}
+        onLayout={({ nativeEvent: { layout: { height } } }) => setViewportHeight(height)}
+        contentContainerStyle={[local.dockGrid, { paddingBottom: bottomInset }]}
+        scrollEnabled={rows.length > dockVisibleRows}
+        showsVerticalScrollIndicator={rows.length > dockVisibleRows}
+        snapToInterval={rowStride} disableIntervalMomentum decelerationRate="fast" overScrollMode="never">
         {rows.map((row, index) => (
-          <View key={index} style={local.dockRow}>
-            {row.map(({ label, available }, column) => (
-              <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
-                accessibilityState={{ disabled: !available || Boolean(pending), busy: label === pending }}
-                disabled={!available || Boolean(pending)} onPress={() => open(label)}
-                android_ripple={{ color: colors.ripple, foreground: true }}
-                style={({ pressed, focused }) => [styles.dockTile, compact && styles.dockTileCompact, { width: tileWidth },
-                  !available && local.shortcutDisabled, (pressed || focused) && styles.dockTilePressed]}>
-                <Icon name={shortcutIcons.get(label) || 'grid'} size={36}
-                  color={(index + column) % 2 === 0 ? colors.signal : colors.muted} />
-                <Text style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact]}>
-                  {label === pending ? label + '…' : label}
-                </Text>
-              </Pressable>
-            ))}
+          <View key={row[0].label} style={local.dockRow}>
+            {row.map(({ label, available, settingsAvailable, picker }, column) => {
+              const hasOptions = Boolean(picker || settingsAvailable);
+              const disabled = (!available && !hasOptions) || Boolean(pending);
+              const openLongPress = hasOptions ? () => openOptions(label, picker, settingsAvailable) : undefined;
+              return (
+                <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
+                  accessibilityHint={picker ? 'Long press to choose a desktop device' :
+                    settingsAvailable ? 'Long press to open desktop settings' : undefined}
+                  accessibilityActions={hasOptions ? [{ name: 'options', label: 'Open options' }] : undefined}
+                  onAccessibilityAction={hasOptions ? ({ nativeEvent: { actionName } }) => {
+                    if (actionName === 'options') openLongPress();
+                  } : undefined}
+                  accessibilityState={{ disabled, busy: label === pending }}
+                  disabled={disabled} onPress={available ? () => open(label) : undefined}
+                  onLongPress={openLongPress}
+                  android_ripple={{ color: colors.ripple, foreground: true }}
+                  style={({ pressed, focused }) => [styles.dockTile, local.dockShortcut, {
+                    width: tileWidth, height: rowHeight,
+                  }, !available && !hasOptions && local.shortcutDisabled,
+                    (pressed || focused) && styles.dockTilePressed]}>
+                  <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
+                    color={(index + column) % 2 === 0 ? colors.signal : colors.muted} />
+                  <Text numberOfLines={1}
+                    style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact]}>
+                    {label === pending ? label + '…' : label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         ))}
-      </View>
-      <Message error={message?.error}>{message?.text}</Message>
-    </ScrollView>
+      </ScrollView>
+      {active && devicePicker && (
+        <DevicePicker key={devicePicker.kind} kind={devicePicker.kind} reduceMotion={reduceMotion}
+          onClose={() => setDevicePicker(null)}
+          onOpenSettings={devicePicker.settingsAvailable ? () => {
+            setDevicePicker(null);
+            launch(devicePicker.label, 'settings');
+          } : undefined} />
+      )}
+    </View>
   );
 });
 
@@ -383,12 +434,16 @@ function makeViewStyles({ colors, styles }) {
     compactContent: { paddingVertical: 12, gap: 12 },
     compactHeading: { fontSize: 32, lineHeight: 36 },
     metricHeading: { fontFamily: fonts.pixel },
-    dockHeader: { gap: 8, paddingTop: 12, paddingBottom: 12 },
-    dockHeaderLandscape: { ...styles.split, flexWrap: 'wrap', paddingTop: 0, paddingBottom: 4 },
-    dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45 },
-    connection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    dockGrid: { gap: 8 },
-    dockRow: { flexDirection: 'row', gap: 8 },
+    dockContent: { paddingTop: 12, paddingBottom: 60, gap: 8 },
+    dockHeader: { gap: 8 },
+    dockHeaderLandscape: { ...styles.split },
+    dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45, flexShrink: 1 },
+    dockError: { color: colors.danger },
+    connection: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0, flexShrink: 1 },
+    dockViewport: { flex: 1, maxHeight: 352 },
+    dockGrid: { gap: dockGap },
+    dockRow: { flexDirection: 'row', gap: dockGap },
+    dockShortcut: { minHeight: 0, padding: 4, gap: 3 },
     shortcutDisabled: { opacity: 0.48 },
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
