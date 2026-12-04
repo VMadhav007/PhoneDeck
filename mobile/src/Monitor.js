@@ -96,8 +96,8 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
                     <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
                       accessibilityState={{ selected, disabled: !profilesEnabled }}
                       disabled={!profilesEnabled}
-                      style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
-                        local.modeTile, (pressed || focused) && styles.dockTilePressed]}
+                      style={({ pressed, focused }) => [styles.dockTile, local.modeTile,
+                        compact && local.compactTile, (pressed || focused) && styles.dockTilePressed]}
                       onPress={() => {
                         if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
                       }}>
@@ -169,16 +169,16 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
 
 const local = StyleSheet.create({
   page: { width: '100%', height: '100%' },
-  content: { maxWidth: 920, paddingTop: 12, paddingBottom: 60, gap: 8 },
+  content: { maxWidth: 920, justifyContent: 'center', paddingVertical: 12, gap: 8 },
   compactContent: { paddingHorizontal: 12 },
-  shortContent: { paddingTop: 4, gap: 6 },
+  shortContent: { paddingVertical: 4, gap: 6 },
   status: { textAlign: 'right', fontSize: 13 },
   modeGrid: { gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8 },
-  modeTile: { backgroundColor: themes.dark.colors.background, flex: 1, minWidth: 0, paddingHorizontal: 4 },
-  compactTile: { minHeight: 54, paddingTop: 4, paddingBottom: 8, gap: 2 },
+  modeTile: { backgroundColor: themes.dark.colors.background, flex: 1, minWidth: 0, minHeight: 90, paddingHorizontal: 4 },
+  compactTile: { minHeight: 62, paddingTop: 4, paddingBottom: 8, gap: 2 },
   modeIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
-  brightnessCard: { backgroundColor: themes.dark.colors.background, marginTop: 'auto', paddingHorizontal: 12, paddingVertical: 5, gap: 4 },
+  brightnessCard: { backgroundColor: themes.dark.colors.background, paddingHorizontal: 12, paddingVertical: 5, gap: 4 },
   brightnessInline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   brightnessControl: { flex: 1, minWidth: 0 },
   brightnessHeading: { gap: 2 },

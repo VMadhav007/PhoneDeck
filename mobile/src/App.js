@@ -130,6 +130,12 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const mediaFullscreen = page === mediaPage && hideMediaControls;
   const fullscreen = clockFullscreen || mediaFullscreen;
   const navigationVisible = dockVisible && !fullscreen;
+  const navigationProgress = useAnimatedValue(navigationVisible ? 1 : 0);
+  const desktopPanelMotion = useMemo(() => ({ transform: [
+    { translateY: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) },
+    { scaleX: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.98] }) },
+    { scaleY: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
+  ] }), [navigationProgress]);
   const showNavigation = useCallback(() => {
     setDockVisible(true);
     setHideClockControls(false);
@@ -239,7 +245,8 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
               <ThemeContext.Provider value={index === page ? theme : offscreenTheme}>
                 <DeckLayoutContext.Provider value={layout}>
                   <Animated.View key={index === clockPage || index === mediaPage ? 0 : connectionRevision}
-                    style={[local.pager, !reduceMotion && !fullscreen && { opacity: pageOpacity[index] }]}>
+                    style={[local.pager, !reduceMotion && !fullscreen && { opacity: pageOpacity[index] },
+                      (index === 0 || index === monitorPage) && desktopPanelMotion]}>
                     {screen}
                   </Animated.View>
                 </DeckLayoutContext.Provider>
@@ -248,7 +255,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
           ))}
         </AnimatedPagerView>
         <NavigationDock clockToolbar={page === clockPage && !hideClockControls}
-          page={page} position={dockPosition} visible={navigationVisible}
+          page={page} position={dockPosition} visible={navigationVisible} visibility={navigationProgress}
           compact={contentWidth < 430 || fontScale > 1.2} reduceMotion={reduceMotion}
           clean={fullscreen} reveal={showNavigation} hide={hideNavigation}
           navigate={navigate} onToggleMode={switchTheme} onSettings={openSettings} onConnection={openConnection} />
@@ -262,12 +269,12 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   );
 }
 
-const NavigationDock = memo(function NavigationDock({ clockToolbar, page, position, visible, compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings, onConnection }) {
+const NavigationDock = memo(function NavigationDock({ clockToolbar, page, position, visible, visibility,
+  compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings, onConnection }) {
   const { mode, colors, styles } = useTheme();
   const [tabWidth, setTabWidth] = useState(0);
   const [dockHeight, setDockHeight] = useState(48);
   const [menuOpen, setMenuOpen] = useState(false);
-  const visibility = useAnimatedValue(visible ? 1 : 0);
   const menuProgress = useAnimatedValue(0);
   const menuOffset = useMemo(() => menuProgress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }),
     [menuProgress]);

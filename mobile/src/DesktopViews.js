@@ -23,6 +23,7 @@ const shortcutAccents = new Map([
 const dockDisplay = themes.dark.colors;
 const dockVisibleRows = 3;
 const dockGap = 8;
+const dockSideInset = 14;
 
 export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
   const { mode, colors, styles } = useTheme();
@@ -35,8 +36,8 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
   const [message, setMessage] = useState(null);
   const [devicePicker, setDevicePicker] = useState(null);
   const shortcuts = connection.data?.shortcuts || [];
-  const gridWidth = Math.min(880, Math.max(0, contentWidth - 40));
-  const columns = gridWidth >= 480 ? 4 : gridWidth >= 320 ? 3 : 2;
+  const gridWidth = Math.max(0, Math.min(920, contentWidth) - 2 * dockSideInset);
+  const columns = contentWidth >= 520 ? 4 : contentWidth >= 360 ? 3 : 2;
   const tileWidth = (gridWidth - (columns - 1) * dockGap) / columns;
   const compact = landscape && fontScale <= 1.15;
   const rows = Array.from({ length: Math.ceil(shortcuts.length / columns) }, (_, index) =>
@@ -132,7 +133,7 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
                     width: tileWidth, height: rowHeight,
                   }, (pressed || focused) && local.dockShortcutPressed, enabled && local.dockRadioOn]}>
                   <DotTexture color={enabled ? colors.ink + '40' : dockDisplay.panelRaised} />
-                  <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
+                  <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(38, Math.max(14, rowHeight - 36))}
                     color={!available && !hasOptions ? dockDisplay.outline : brandColor ?? iconColor} />
                   <Text numberOfLines={1}
                     style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact,
@@ -466,7 +467,7 @@ function makeViewStyles({ colors, styles }) {
     compactContent: { paddingVertical: 12, gap: 12 },
     compactHeading: { fontSize: 32, lineHeight: 36 },
     metricHeading: { fontFamily: fonts.pixel },
-    dockContent: { paddingTop: 12, paddingBottom: 60, gap: 8 },
+    dockContent: { justifyContent: 'center', paddingVertical: 36, paddingHorizontal: dockSideInset, gap: 8 },
     dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45, flexShrink: 1 },
     dockError: { color: colors.danger },
     connection: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, minWidth: 0 },
