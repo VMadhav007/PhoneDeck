@@ -3,7 +3,7 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { send } from './bridge';
 import { PixelPressable, PixelView } from './PixelBorder';
-import ScanOrbit from './ScanOrbit';
+import PixelLoader from './PixelLoader';
 import { Button, Icon, Message, PixelInput, useTheme } from './ui';
 
 const pickers = {
@@ -12,6 +12,21 @@ const pickers = {
   audio: { title: 'Audio output', icon: 'volume-2', empty: 'No desktop audio outputs found.' },
 };
 
+function ScanningStatus({ reduceMotion }) {
+  const { styles } = useTheme();
+  const [dots, setDots] = useState(1);
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = setInterval(() => setDots(count => count % 3 + 1), 400);
+    return () => clearInterval(timer);
+  }, [reduceMotion]);
+
+  const count = reduceMotion ? 3 : dots;
+  return <Text accessibilityLabel="Scanning" accessibilityLiveRegion="polite" style={styles.muted}>
+    Scanning {'.'.repeat(count)}<Text style={local.hiddenDots}>{'.'.repeat(3 - count)}</Text>
+  </Text>;
+}
+
 export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMotion }) {
   const { colors, styles } = useTheme();
   const { title, icon, empty } = pickers[kind];
@@ -19,7 +34,7 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
   const mounted = useRef(false);
   const pending = useRef(false);
   const [items, setItems] = useState([]);
-  const [busy, setBusy] = useState('Loading…');
+  const [busy, setBusy] = useState(popup ? 'Scanning…' : 'Loading…');
   const [error, setError] = useState('');
   const [network, setNetwork] = useState(null);
   const [password, setPassword] = useState('');
@@ -88,8 +103,9 @@ export default function DevicePicker({ kind, onClose, onOpenSettings, reduceMoti
           <Message error>{error}</Message>
           {busy ? (
             <View style={local.status}>
-              <ScanOrbit reduceMotion={reduceMotion} />
-              <Text accessibilityLiveRegion="polite" style={styles.muted}>{busy}</Text>
+              <PixelLoader reduceMotion={reduceMotion} />
+              {busy === 'Scanning…' ? <ScanningStatus reduceMotion={reduceMotion} /> :
+                <Text accessibilityLiveRegion="polite" style={styles.muted}>{busy}</Text>}
             </View>
           ) : network ? (
             <ScrollView style={local.formScroll} keyboardShouldPersistTaps="handled">
@@ -144,6 +160,7 @@ const local = StyleSheet.create({
   frame: { maxWidth: 920, paddingVertical: 12, gap: 8 },
   title: { flexShrink: 1, fontSize: 32, lineHeight: 36 },
   status: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  hiddenDots: { color: 'transparent' },
   list: { gap: 8, paddingBottom: 8 },
   tile: { flexDirection: 'row', justifyContent: 'flex-start', minHeight: 54, gap: 10 },
   identity: { flex: 1, minWidth: 0, gap: 4 },

@@ -2,14 +2,30 @@
   "expo": {
     "name": "PhoneDeck",
     "slug": "phonedeck",
+    "version": "1.0.0",
+    "icon": "./assets/phonedeck-icon.png",
     "platforms": [
       "android"
     ],
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.vmadhav007.phonedeck",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/phonedeck-adaptive-foreground.png",
+        "backgroundColor": "#F5F4EF"
+      }
+    },
     "plugins": [
       "expo-font",
-      "expo-notifications"
-    ]
+      "expo-notifications",
+      "./plugins/withUsbBridge"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "14f2421d-ea98-46a8-a3ff-916f8da164e6"
+      }
+    },
+    "owner": "sunraku007s-team"
   }
 }

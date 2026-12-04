@@ -234,6 +234,12 @@ class Panel(BaseHTTPRequestHandler):
 
 
 def main():
+    if sys.platform == "linux":
+        # Linux process monitors read the main thread's comm name.
+        from ctypes import CDLL
+        pr_set_name = 15
+        CDLL(None).prctl(pr_set_name, b"PhoneDeck", 0, 0, 0)
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--usb", action="store_true")
     parser.add_argument("--clear", action="store_true",

@@ -210,11 +210,14 @@ function PomodoroPanel({ timer, now, busy, message, onToggle, onSkip, onReset, h
   );
 }
 
-export default function ClockTools({ foreground, visible, hidden, military, onFullscreenChange, time, timeSettings }) {
+export default function ClockTools({ bottomInset, foreground, visible, hidden, military, onFullscreenChange, time, timeSettings }) {
   const { styles } = useTheme();
   const [panel, setPanel] = useState('time');
+  const [toolbarHeight, setToolbarHeight] = useState(48);
   const [settingsPanel, setSettingsPanel] = useState(null);
+  const [timeSettingsReady, setTimeSettingsReady] = useState(false);
   const settings = settingsPanel === panel;
+  const showPomodoroCountdown = visible && panel === 'pomodoro' && !settings;
   const [stopwatch, setStopwatch] = useState(emptyStopwatch);
   const [stopwatchPreferences, setStopwatchPreferences] = useState(stopwatchDefaults);
   const [alarm, setAlarm] = useState(null);
@@ -228,6 +231,13 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
   const shownAlarm = useRef(null);
   const alarmDue = alarm !== null && alarm.at <= now;
   const title = clockModes.find(mode => mode.id === panel).label;
+
+  useEffect(() => {
+    if (!visible || panel !== 'time' || timeSettingsReady) return;
+    // Mount the settings controls after the clock page has settled.
+    const timeout = setTimeout(() => setTimeSettingsReady(true), 180);
+    return () => clearTimeout(timeout);
+  }, [panel, timeSettingsReady, visible]);
 
   useEffect(() => {
     let mounted = true;
@@ -258,16 +268,17 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
 
   useEffect(() => {
     if (foreground && ready) setNow(Date.now());
-  }, [foreground, panel, ready]);
+  }, [foreground, panel, ready, settings, visible]);
 
   useEffect(() => {
     if (!foreground || !ready) return;
     const upcoming = [alarm?.at, pomodoro.deadline].filter(at => at > now);
     if (!upcoming.length) return;
     const delay = Math.max(0, Math.min(...upcoming) - Date.now());
-    const timeout = setTimeout(() => setNow(Date.now()), Math.min(delay, panel === 'pomodoro' ? 200 : 1000));
+    const refreshDelay = showPomodoroCountdown && pomodoro.deadline > now ? Math.min(delay, 200) : delay;
+    const timeout = setTimeout(() => setNow(Date.now()), refreshDelay);
     return () => clearTimeout(timeout);
-  }, [alarm?.at, foreground, now, panel, pomodoro.deadline, ready]);
+  }, [alarm?.at, foreground, now, pomodoro.deadline, ready, showPomodoroCountdown]);
 
   useEffect(() => {
     if (!foreground || !alarmDue || alarm.scheduled || shownAlarm.current === alarm.at) return;
@@ -366,7 +377,7 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
   let content;
   switch (panel) {
     case 'time':
-      content = settings ? timeSettings : time;
+      content = time;
       break;
     case 'stopwatch':
       content = settings ? (
@@ -403,11 +414,29 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
       break;
   }
 
+  const showTimeSettings = panel === 'time' && settings;
+  const showFace = panel === 'time' && !showTimeSettings;
+  const Container = panel === 'time' ? View : ScrollView;
   return (
-    <View style={[styles.frame, !hidden && local.withToolbar]}>
-      <ScrollView key={`${panel}-${settings}`} keyboardShouldPersistTaps="handled" style={local.fill}
-        contentContainerStyle={[local.body, !settings && local.centered]}>
-        {panel === 'time' && !settings ? content : hidden ? (
+    <View style={[styles.frame, !hidden && { paddingBottom: bottomInset }]}>
+      <Container key={panel === 'time' ? panel : `${panel}-${settings}`} style={local.fill} {...(panel === 'time' ? {} : {
+        keyboardShouldPersistTaps: 'handled', contentContainerStyle: [local.body, !settings && local.centered],
+      })}>
+        {panel === 'time' ? <>
+          {showFace && <View style={[local.fill, !hidden && { marginTop: Math.max(0, bottomInset + toolbarHeight - 20) }]}>
+            {content}
+          </View>}
+          {(timeSettingsReady || showTimeSettings) && <ScrollView
+            pointerEvents={showTimeSettings ? 'auto' : 'none'}
+            importantForAccessibility={showTimeSettings ? 'auto' : 'no-hide-descendants'}
+            keyboardShouldPersistTaps="handled" contentContainerStyle={local.body}
+            style={showTimeSettings ? local.fill : local.backgroundSettings}>
+            <View style={local.section}>
+              <Text accessibilityRole="header" style={styles.subheading}>Time settings</Text>
+              {timeSettings}
+            </View>
+          </ScrollView>}
+        </> : hidden ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`${title}. Exit fullscreen`}
             onPress={() => onFullscreenChange(false)} style={local.section}>
             {content}
@@ -425,9 +454,10 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
             <Button label="Dismiss alarm" icon="x" iconOnly disabled={busy} onPress={clearAlarm} />
           </View>
         )}
-      </ScrollView>
+      </Container>
       {!hidden && (
-        <View style={[styles.row, local.toolbar]}>
+        <View style={[styles.row, local.toolbar]}
+          onLayout={({ nativeEvent: { layout } }) => setToolbarHeight(layout.height)}>
           <View style={local.buttonGroup} accessibilityRole="tablist">
             {clockModes.map(({ id, label, icon }) => (
               <Button key={id} label={label} icon={icon} iconOnly role="tab" outlineSelection selected={panel === id}
@@ -447,7 +477,7 @@ export default function ClockTools({ foreground, visible, hidden, military, onFu
 
 const local = StyleSheet.create({
   fill: { flex: 1 },
-  withToolbar: { paddingBottom: 58 },
+  backgroundSettings: { ...StyleSheet.absoluteFill, opacity: 0 },
   body: { flexGrow: 1, alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   centered: { justifyContent: 'center' },
   section: { width: '100%', maxWidth: 560, gap: 12 },

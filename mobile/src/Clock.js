@@ -1,18 +1,20 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import PagerView from 'react-native-pager-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Slider from '@react-native-community/slider';
+import ClockFace, { faceNames } from './ClockFaces';
 import ClockTools, { ClockSwitch } from './ClockTools';
 import { DotMeter } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
-import { fonts, Icon, themes, useDeckLayout, useTheme } from './ui';
+import { Button, fonts, Icon, themes, useDeckLayout, useTheme } from './ui';
 
 const palette = {
   Silver: '#bbbbbb', Mint: '#b7f2ca', Lavender: '#c8ceff', Coral: '#ffa6aa',
   Apricot: '#ffca80', Sky: '#c6e2ff', Gold: '#ffe169', Lilac: '#e8cffa',
   Seafoam: '#bffbe9', Teal: '#7acacd', Rose: '#eaa0bb', Sand: '#c4b891',
 };
-const defaults = { theme: 'Silver', military: false, seconds: true, light: 1 };
+const defaults = { face: 'Classic', theme: 'Silver', military: false, seconds: true, light: 1 };
 const storageKey = 'clockPreferences';
 // Two Geist Pixel Square fours advance 1.368 em before Android rounds to pixels.
 const digitPairWidth = 1.44;
@@ -20,18 +22,16 @@ const colonWidth = 0.38;
 const pad = value => String(value).padStart(2, '0');
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
-function useClock(foreground, clockVisible) {
+function useClockPreferences() {
   const [prefs, setPrefs] = useState(defaults);
   const [loaded, setLoaded] = useState(false);
-  const [now, setNow] = useState(Date.now);
-  const ticking = foreground && clockVisible;
 
   useEffect(() => {
     let mounted = true;
     AsyncStorage.getItem(storageKey).then(value => {
       if (mounted && value) {
-        const { theme, military, seconds, light } = { ...defaults, ...JSON.parse(value) };
-        setPrefs({ theme, military, seconds, light });
+        const { face, theme, military, seconds, light } = { ...defaults, ...JSON.parse(value) };
+        setPrefs({ theme, military, seconds, light, face: faceNames.includes(face) ? face : defaults.face });
       }
     }).catch(() => {}).finally(() => {
       if (mounted) setLoaded(true);
@@ -43,28 +43,18 @@ function useClock(foreground, clockVisible) {
     if (loaded) AsyncStorage.setItem(storageKey, JSON.stringify(prefs)).catch(() => {});
   }, [loaded, prefs]);
 
-  useEffect(() => {
-    if (ticking) setNow(Date.now());
-  }, [ticking]);
+  const preference = useCallback((key, value) => {
+    setPrefs(previous => previous[key] === value ? previous : { ...previous, [key]: value });
+  }, []);
 
-  useEffect(() => {
-    if (!ticking) return;
-    const timeout = setTimeout(() => setNow(Date.now()), 1000 - Date.now() % 1000);
-    return () => clearTimeout(timeout);
-  }, [now, ticking]);
-
-  function preference(key, value) {
-    setPrefs(previous => ({ ...previous, [key]: value }));
-  }
-
-  return { prefs, preference, now };
+  return { prefs, preference, loaded };
 }
 
 function PreferenceSlider({ label, value, minimumValue = 0, onChange, setSwipeEnabled }) {
   const { mode, colors, styles } = useTheme();
   const local = clockStyles[mode];
   return (
-    <View onTouchStart={() => setSwipeEnabled(false)} onTouchEnd={() => setSwipeEnabled(true)}
+    <View style={[styles.row, local.brightnessRow]} onTouchStart={() => setSwipeEnabled(false)} onTouchEnd={() => setSwipeEnabled(true)}
       onTouchCancel={() => setSwipeEnabled(true)}>
       <Text style={styles.label}>{label} · {Math.round(value * 100)}%</Text>
       <Slider accessibilityLabel={label} value={value} minimumValue={minimumValue} maximumValue={1}
@@ -74,10 +64,35 @@ function PreferenceSlider({ label, value, minimumValue = 0, onChange, setSwipeEn
   );
 }
 
-export default memo(function Clock({ foreground, visible, hideControls, setHideControls, setSwipeEnabled }) {
+const pages = [faceNames[faceNames.length - 1], ...faceNames, faceNames[0]];
+
+function TimeFaces({ active, prefs, preference, hideControls, setHideControls }) {
   const { mode, styles, colors } = useTheme();
   const local = clockStyles[mode];
-  const { prefs, preference, now } = useClock(foreground, visible);
+  const pager = useRef(null);
+  const initialPage = useRef(faceNames.indexOf(prefs.face) + 1).current;
+  const [page, setPage] = useState(initialPage);
+  const [faceHeight, setFaceHeight] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const interval = prefs.seconds && pages[page] !== 'Analog' ? 1000 : 60000;
+  useEffect(() => {
+    if (!active) return;
+    let timer;
+    function tick() {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      timer = setTimeout(tick, interval - timestamp % interval);
+    }
+    tick();
+    return () => clearTimeout(timer);
+  }, [active, interval]);
+
+  function selected({ nativeEvent: { position } }) {
+    const index = faceNames.indexOf(pages[position]) + 1;
+    setPage(index);
+    if (prefs.face !== pages[position]) preference('face', pages[position]);
+    if (position !== index) pager.current?.setPageWithoutAnimation(index);
+  }
   const { contentWidth, height } = useDeckLayout();
   const date = new Date(now);
   const hour = date.getHours();
@@ -87,17 +102,16 @@ export default memo(function Clock({ foreground, visible, hideControls, setHideC
   const availableWidth = Math.min(828, contentWidth);
   const digitUnits = digits.length * digitPairWidth + (digits.length - 1) * colonWidth;
   const displayPadding = hideControls ? 40 : 72;
-  const size = Math.max(24, Math.min(160, height * .30, (availableWidth - displayPadding) / digitUnits));
+  const heightLimit = !hideControls && faceHeight ? (faceHeight - 92) / 1.15 : height * .30;
+  const size = Math.max(24, Math.min(160, height * .30, heightLimit, (availableWidth - displayPadding) / digitUnits));
   const lineHeight = Math.ceil(size * 1.15);
   const clockColors = { Orange: colors.signal, ...palette };
   const ink = clockInk(clockColors[prefs.theme] || palette.Silver, prefs.theme, mode, colors, prefs.light);
 
   const timeLabel = [digits.join(':'), period].filter(Boolean).join(' ');
-  const time = (
-    <Pressable accessibilityRole={hideControls ? 'button' : undefined}
-      accessibilityLabel={hideControls ? timeLabel + '. Show clock controls' : dateFormat.format(date) + ', ' + timeLabel}
-      onPress={hideControls ? () => setHideControls(false) : undefined}
-      style={({ pressed }) => [local.clockFace, !hideControls && local.clockFaceInset, pressed && local.clockFacePressed]}>
+  const neighbors = [pages[page - 1], pages[page], pages[page + 1]];
+  const classic = (
+    <View pointerEvents="none" style={[local.clockFace, !hideControls && local.clockFaceInset]}>
       {!hideControls && <View style={[styles.split, local.clockHeader]}>
         <View style={local.clockDateGroup}>
           <Text style={[styles.caption, local.pixelCaption]}>Local time</Text>
@@ -122,17 +136,41 @@ export default memo(function Clock({ foreground, visible, hideControls, setHideC
       {!hideControls && prefs.seconds && <DotMeter value={date.getSeconds() * 100 / 60}
         style={local.secondsTrack} color={colors.muted} />}
       {hideControls && period ? <Text style={[local.period, { color: ink }]}>{period}</Text> : null}
-    </Pressable>
+    </View>
   );
-  const timeSettings = (
+
+  return <PagerView ref={pager} orientation="vertical" style={local.surface} initialPage={initialPage}
+    onLayout={({ nativeEvent: { layout } }) => setFaceHeight(layout.height)}
+    overScrollMode="never" offscreenPageLimit={1} onPageSelected={selected}>
+    {pages.map((name, i) => (
+      <View key={i} collapsable={false} style={local.page}
+        importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}>
+        {neighbors.includes(name) &&
+          <Pressable accessible accessibilityRole="adjustable" accessibilityLabel={name + ' clock, ' + timeLabel}
+            accessibilityHint="Swipe up or down to change faces"
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(hideControls ? [{ name: 'activate', label: 'Show clock controls' }] : [])]}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === 'activate') setHideControls(false);
+              else pager.current?.setPage(page + (actionName === 'increment' ? 1 : -1));
+            }}
+            onPress={hideControls ? () => setHideControls(false) : undefined}
+            style={local.surface}>
+            {name === 'Classic' ? classic : <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <ClockFace name={name} now={i === page ? now : Math.floor(now / 60000) * 60000} prefs={prefs} period={period}
+                active={active && page === i} accent={prefs.theme === 'Silver' ? undefined : clockInk(clockColors[prefs.theme] || palette.Silver, prefs.theme, mode, colors, 1)} />
+            </View>}
+          </Pressable>}
+      </View>
+    ))}
+  </PagerView>;
+}
+
+const TimeSettings = memo(function TimeSettings({ prefs, preference, setSwipeEnabled }) {
+  const { mode, styles, colors } = useTheme();
+  const local = clockStyles[mode];
+  const clockColors = { Orange: colors.signal, ...palette };
+  return (
     <View style={local.settings}>
-      <PixelView style={styles.card}>
-        <Text accessibilityRole="header" style={styles.subheading}>Display</Text>
-        <ClockSwitch label="24-hour time" value={prefs.military} onChange={v => preference('military', v)} />
-        <ClockSwitch label="Show seconds" value={prefs.seconds} onChange={v => preference('seconds', v)} />
-        <PreferenceSlider label="Clock brightness" value={prefs.light} minimumValue={0.25}
-          onChange={v => preference('light', v)} setSwipeEnabled={setSwipeEnabled} />
-      </PixelView>
       <PixelView style={styles.card}>
         <Text accessibilityRole="header" style={styles.subheading}>Clock color</Text>
         <View style={styles.row}>
@@ -141,26 +179,54 @@ export default memo(function Clock({ foreground, visible, hideControls, setHideC
               accessibilityState={{ selected: prefs.theme === name }} onPress={() => preference('theme', name)}
               style={({ pressed }) => [local.swatch,
                 { backgroundColor: color, borderColor: prefs.theme === name ? colors.signal : colors.panel },
-                pressed && { opacity: 0.75 }]}>
+                pressed && local.pressed]}>
               {prefs.theme === name && <Icon name="check" size={20}
                 color={name === 'Orange' ? colors.ink : '#171714'} />}
             </PixelPressable>
           ))}
         </View>
       </PixelView>
+      <PixelView style={styles.card}>
+        <Text accessibilityRole="header" style={styles.subheading}>Clock face</Text>
+        <View style={styles.row}>
+          {faceNames.map(name => <Button key={name} label={name} selected={prefs.face === name}
+            onPress={() => preference('face', name)} />)}
+        </View>
+      </PixelView>
+      <PixelView style={[styles.card, local.displayCard]}>
+        <Text accessibilityRole="header" style={styles.subheading}>Display</Text>
+        <View style={[styles.row, local.displayOptions]}>
+          <View style={local.displayOption}>
+            <ClockSwitch label="24-hour time" value={prefs.military} onChange={v => preference('military', v)} />
+          </View>
+          <View style={local.displayOption}>
+            <ClockSwitch label="Show seconds" value={prefs.seconds} onChange={v => preference('seconds', v)} />
+          </View>
+        </View>
+        <PreferenceSlider label="Clock brightness" value={prefs.light} minimumValue={0.25}
+          onChange={v => preference('light', v)} setSwipeEnabled={setSwipeEnabled} />
+      </PixelView>
     </View>
   );
+});
 
-  return <ClockTools foreground={foreground} visible={visible} hidden={hideControls}
+export default memo(function Clock({ bottomInset, foreground, visible, hideControls, setHideControls, setSwipeEnabled }) {
+  const { prefs, preference, loaded } = useClockPreferences();
+  const time = loaded && <TimeFaces active={foreground && visible} prefs={prefs} preference={preference}
+    hideControls={hideControls} setHideControls={setHideControls} />;
+  const timeSettings = <TimeSettings prefs={prefs} preference={preference} setSwipeEnabled={setSwipeEnabled} />;
+  return <ClockTools bottomInset={bottomInset} foreground={foreground} visible={visible} hidden={hideControls}
     military={prefs.military} onFullscreenChange={setHideControls} time={time} timeSettings={timeSettings} />;
 });
 
 function makeClockStyles({ styles }) {
   return StyleSheet.create({
     settings: { gap: 12 },
+    pressed: { opacity: 0.75 },
     clockFace: { alignSelf: 'stretch', alignItems: 'center', gap: 10, minHeight: 48 },
     clockFaceInset: { paddingVertical: 12, paddingHorizontal: 16 },
-    clockFacePressed: { opacity: 0.72 },
+    page: { width: '100%', height: '100%' },
+    surface: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
     clockHeader: { gap: 4, width: '100%', maxWidth: 788 },
     clockDateGroup: { flexShrink: 1, gap: 4 },
     pixelCaption: { fontFamily: fonts.pixel, fontSize: 12, letterSpacing: 0.2 },
@@ -170,7 +236,11 @@ function makeClockStyles({ styles }) {
     colon: { ...styles.readout, fontFamily: fonts.display, textAlign: 'center', includeFontPadding: false },
     period: { ...styles.caption, width: '100%', maxWidth: 788, textAlign: 'right' },
     secondsTrack: { width: '78%', maxWidth: 710 },
-    slider: { height: 48 },
+    displayCard: { padding: 12, gap: 4 },
+    displayOptions: { columnGap: 24, rowGap: 4 },
+    displayOption: { flexGrow: 1, flexBasis: 196, minWidth: 0, minHeight: 40, justifyContent: 'center' },
+    brightnessRow: { columnGap: 12, rowGap: 0 },
+    slider: { flexGrow: 1, flexBasis: 150, minWidth: 0, height: 44 },
     swatch: { width: 48, height: 48, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   });
 }

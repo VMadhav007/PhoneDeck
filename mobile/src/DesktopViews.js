@@ -1,12 +1,12 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
+import { AndroidHaptics, ImpactFeedbackStyle, impactAsync, performAndroidHapticsAsync } from 'expo-haptics';
 import { send, useFeed } from './bridge';
 import DevicePicker from './DevicePicker';
 import { DotHistory, DotMeter, DotTexture } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
-import ScanOrbit from './ScanOrbit';
+import PixelLoader from './PixelLoader';
 import { Button, fonts, Icon, Message, PixelUnderline, themes, units, useDeckLayout, useTheme } from './ui';
 
 const shortcutIcons = new Map(Object.entries({
@@ -17,9 +17,10 @@ const shortcutIcons = new Map(Object.entries({
 }));
 
 const shortcutAccents = new Map([
-  ['Spotify', 'spotify'], ['Crunchyroll', 'crunchyroll'], ['JioHotstar', 'hotstar'],
+  ['Spotify', 'spotify'], ['Crunchyroll', 'crunchyroll'],
 ]);
 
+const dockDisplay = themes.dark.colors;
 const dockVisibleRows = 3;
 const dockGap = 8;
 
@@ -81,8 +82,11 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
 
   function openOptions(label, picker, settingsAvailable, longPress = false) {
     if (!active || !canUpdate()) return;
-    if (longPress && (label === 'Wi-Fi' || label === 'Bluetooth')) {
-      impactAsync(ImpactFeedbackStyle.Medium).catch(() => {});
+    if (longPress && (picker === 'wifi' || picker === 'bluetooth')) {
+      const feedback = Platform.OS === 'android'
+        ? performAndroidHapticsAsync(AndroidHaptics.Long_Press)
+        : impactAsync(ImpactFeedbackStyle.Medium);
+      feedback.catch(() => {});
     }
     if (picker) setDevicePicker({ label, kind: picker, settingsAvailable });
     else launch(label, 'settings');
@@ -114,9 +118,9 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
               const hasOptions = Boolean(picker || settingsAvailable);
               const disabled = (!available && !hasOptions) || Boolean(pending);
               const radioStateKnown = typeof enabled === 'boolean';
-              const accented = !radioStateKnown && (index + column) % 2 === 0;
-              const iconColor = enabled ? colors.ink : accented ? colors.signal : colors.muted;
-              const brandColor = colors[shortcutAccents.get(label)];
+              const accented = label !== 'JioHotstar' && !radioStateKnown && (index + column) % 2 === 0;
+              const iconColor = enabled ? colors.ink : accented ? dockDisplay.signal : dockDisplay.muted;
+              const brandColor = dockDisplay[shortcutAccents.get(label)];
               return (
                 <PixelPressable key={label} accessibilityRole={radioStateKnown ? 'togglebutton' : 'button'}
                   accessibilityLabel={label}
@@ -131,13 +135,13 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
                   onLongPress={hasOptions ? () => openOptions(label, picker, settingsAvailable, true) : undefined}
                   style={({ pressed, focused }) => [styles.dockTile, local.dockShortcut, {
                     width: tileWidth, height: rowHeight,
-                  }, !available && !hasOptions && local.shortcutDisabled,
-                    (pressed || focused) && styles.dockTilePressed, enabled && local.dockRadioOn]}>
-                  <DotTexture id={`dock-dots-${index}-${column}`} color={enabled ? colors.ink + '40' : undefined} />
+                  }, (pressed || focused) && local.dockShortcutPressed, enabled && local.dockRadioOn]}>
+                  <DotTexture id={`dock-dots-${index}-${column}`} color={enabled ? colors.ink + '40' : dockDisplay.panelRaised} />
                   <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
-                    color={brandColor ?? iconColor} />
+                    color={!available && !hasOptions ? dockDisplay.outline : brandColor ?? iconColor} />
                   <Text numberOfLines={1}
                     style={[styles.dockTileLabel, (compact || tileWidth < 96) && styles.dockTileLabelCompact,
+                      local.dockShortcutLabel, !available && !hasOptions && local.shortcutDisabled,
                       enabled && local.dockRadioOnLabel]}>
                     {label === pending ? label + '…' : label}
                   </Text>
@@ -417,7 +421,7 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
         {active && switchingSort && (
           <View style={local.processSortLoader} accessible accessibilityRole="progressbar"
             accessibilityLabel={`Sorting processes by ${activeSort.toUpperCase()}`} accessibilityState={{ busy: true }}>
-            <ScanOrbit reduceMotion={reduceMotion} />
+            <PixelLoader reduceMotion={reduceMotion} />
           </View>
         )}
       </View>
@@ -477,7 +481,9 @@ function makeViewStyles({ colors, styles }) {
     dockViewport: { flex: 1, maxHeight: 352 },
     dockGrid: { gap: dockGap },
     dockRow: { flexDirection: 'row', gap: dockGap },
-    dockShortcut: { minHeight: 0, padding: 4, gap: 3, backgroundColor: colors.background },
+    dockShortcut: { minHeight: 0, padding: 4, gap: 3, backgroundColor: dockDisplay.background },
+    dockShortcutPressed: { backgroundColor: dockDisplay.panelRaised, borderColor: colors.outline },
+    dockShortcutLabel: { color: dockDisplay.text },
     dockRadioOn: { backgroundColor: colors.signal },
     dockRadioOnLabel: { color: colors.ink },
     shortcutDisabled: { opacity: 0.48 },

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
@@ -8,6 +8,9 @@ import PagerView from 'react-native-pager-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Dock, Metrics, Processes } from './DesktopViews';
 import Clock from './Clock';
+import BackgroundSettings from './BackgroundSettings';
+import { choices, emptyLibrary, eraseCopy, pickArt, plain } from './artLibrary';
+import KnightBackground from './KnightBackground';
 import Music from './Music';
 import Monitor from './Monitor';
 import Mouse from './Mouse';
@@ -25,8 +28,8 @@ const pages = [
 ];
 const clockPage = pages.length - 1;
 const appearanceKey = 'appearance';
-const navigationDuration = 5000;
 const dockBottom = 8;
+const clockGripHeight = 18;
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 
 function KeepAwake() {
@@ -75,8 +78,16 @@ function ImmersiveSystemBars() {
   return <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} hidden translucent />;
 }
 
-function PhoneDeck({ onToggleMode }) {
-  const { styles } = useTheme();
+function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onDelete }) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const theme = useTheme();
+  const [settledTheme, setSettledTheme] = useState(theme);
+  const offscreenTheme = useDeferredValue(settledTheme);
+  useEffect(() => {
+    if (settledTheme === theme) return;
+    const timer = setTimeout(() => setSettledTheme(theme), 150);
+    return () => clearTimeout(timer);
+  }, [theme, settledTheme]);
   const { width, height, fontScale } = useWindowDimensions();
   const [frame, setFrame] = useState(null);
   const contentWidth = frame?.width ?? width;
@@ -97,23 +108,26 @@ function PhoneDeck({ onToggleMode }) {
   const [page, setPage] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const [hideClockControls, setHideClockControls] = useState(false);
-  const [navigationVisible, setNavigationVisible] = useState(true);
-  const navigationTimeout = useRef(null);
+  const [dockVisible, setDockVisible] = useState(true);
+  const clockFullscreen = page === clockPage && hideClockControls;
+  const navigationVisible = dockVisible && !clockFullscreen;
   const showNavigation = useCallback(() => {
-    clearTimeout(navigationTimeout.current);
-    setNavigationVisible(true);
-    navigationTimeout.current = setTimeout(() => setNavigationVisible(false), navigationDuration);
+    setDockVisible(true);
+    setHideClockControls(false);
   }, []);
-  const hideNavigation = useCallback(() => {
-    clearTimeout(navigationTimeout.current);
-    setNavigationVisible(false);
-  }, []);
-  const toggleClockControls = useCallback(hidden => {
-    setHideClockControls(hidden);
-    if (hidden) hideNavigation();
-    else showNavigation();
-  }, [hideNavigation, showNavigation]);
+  const hideNavigation = useCallback(() => setDockVisible(false), []);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const tint = useRef(new Animated.Value(theme.mode === 'light' ? 0.85 : 0)).current;
+  function switchTheme() {
+    const target = theme.mode === 'dark' ? 0.85 : 0;
+    if (reduceMotion) tint.setValue(target);
+    else Animated.timing(tint, {
+      toValue: target, duration: 110, easing: Easing.out(Easing.quad),
+      useNativeDriver: true, isInteraction: false,
+    }).start();
+    onToggleMode();
+  }
+
   const canUpdate = useCallback(() => !paging.current, []);
   const canOpenProcess = useCallback(() => !paging.current && performance.now() - pageSettledAt.current >= 150, []);
   const setSwipeEnabled = useCallback(enabled => pager.current?.setScrollEnabled(enabled), []);
@@ -146,12 +160,6 @@ function PhoneDeck({ onToggleMode }) {
     }
   }, [foreground, setSwipeEnabled]);
 
-  useEffect(() => {
-    if (foreground) showNavigation();
-    else hideNavigation();
-    return () => clearTimeout(navigationTimeout.current);
-  }, [foreground, hideNavigation, showNavigation]);
-
   function onPageSelected({ nativeEvent: { position } }) {
     setPage(position);
     setSwipeEnabled(true);
@@ -160,10 +168,6 @@ function PhoneDeck({ onToggleMode }) {
   function onPageScrollStateChanged({ nativeEvent: { pageScrollState } }) {
     if (paging.current && pageScrollState === 'idle') pageSettledAt.current = performance.now();
     paging.current = pageScrollState !== 'idle';
-    if (navigationVisible) {
-      if (paging.current) clearTimeout(navigationTimeout.current);
-      else showNavigation();
-    }
   }
 
   const screens = [
@@ -174,12 +178,14 @@ function PhoneDeck({ onToggleMode }) {
     <Monitor active={foreground && page === 4} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled}
       reduceMotion={reduceMotion} />,
     <Mouse active={foreground && page === 5} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
-    <Clock foreground={foreground} visible={page === clockPage}
-      hideControls={hideClockControls} setHideControls={toggleClockControls} setSwipeEnabled={setSwipeEnabled} />,
+    <Clock bottomInset={clockGripHeight}
+      foreground={foreground} visible={page === clockPage}
+      hideControls={hideClockControls} setHideControls={setHideClockControls} setSwipeEnabled={setSwipeEnabled} />,
   ];
 
   return (
-    <SafeAreaView style={styles.app} edges={['left', 'right']}>
+    <SafeAreaView style={themes.dark.styles.app} edges={['left', 'right']}>
+      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion} />
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
       <View style={local.body} onLayout={({ nativeEvent: { layout: { width, height } } }) => setFrame({ width, height })}>
@@ -190,20 +196,26 @@ function PhoneDeck({ onToggleMode }) {
             <View key={pages[index].label} collapsable={false} style={local.page}
               pointerEvents={index === page ? 'auto' : 'none'}
               importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}>
-              <DeckLayoutContext.Provider value={layout}>{screen}</DeckLayoutContext.Provider>
+              <ThemeContext.Provider value={index === page ? theme : offscreenTheme}>
+                <DeckLayoutContext.Provider value={layout}>{screen}</DeckLayoutContext.Provider>
+              </ThemeContext.Provider>
             </View>
           ))}
         </AnimatedPagerView>
-        <NavigationDock page={page} position={dockPosition} visible={navigationVisible}
+        <NavigationDock clockToolbar={page === clockPage && !hideClockControls}
+          page={page} position={dockPosition} visible={navigationVisible}
           compact={contentWidth < 430 || fontScale > 1.2} reduceMotion={reduceMotion}
-          clean={page === clockPage && hideClockControls} reveal={showNavigation} hide={hideNavigation}
-          navigate={navigate} onToggleMode={onToggleMode} />
+          clean={clockFullscreen} reveal={showNavigation} hide={hideNavigation}
+          navigate={navigate} onToggleMode={switchTheme} onSettings={() => setSettingsOpen(true)} />
+        {settingsOpen && <BackgroundSettings options={options} onAdd={onAdd} onDelete={onDelete} selected={background} reduceMotion={reduceMotion}
+          onClose={() => { setSettingsOpen(false); showNavigation(); }}
+          onSelect={option => { onBackground(option); setSettingsOpen(false); showNavigation(); }} />}
       </View>
     </SafeAreaView>
   );
 }
 
-function NavigationDock({ page, position, visible, compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode }) {
+function NavigationDock({ clockToolbar, page, position, visible, compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings }) {
   const { mode, colors, styles } = useTheme();
   const [tabWidth, setTabWidth] = useState(0);
   const [dockHeight, setDockHeight] = useState(48);
@@ -286,13 +298,15 @@ function NavigationDock({ page, position, visible, compact, reduceMotion, clean,
           <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             icon={mode === 'dark' ? 'sun' : 'moon'} iconOnly onPress={() => { onToggleMode(); reveal(); }}
             style={[local.modeButton, { borderColor: colors.line }]} />
+          <Button label="Background settings" icon="sliders" iconOnly onPress={onSettings}
+            style={[local.modeButton, { borderColor: colors.line }]} />
         </PixelView>
       </Animated.View>
       {!visible && (
-        <View pointerEvents="box-none" style={local.revealArea} {...swipe.panHandlers}>
-          <View collapsable={false} style={local.revealStrip} />
+        <View pointerEvents="box-none" style={[local.revealArea, clockToolbar && local.clockGripArea]} {...swipe.panHandlers}>
+          <View collapsable={false} style={[local.revealStrip, clockToolbar && local.clockGripArea]} />
           <Pressable accessibilityRole="button" accessibilityLabel="Show navigation"
-            onPress={reveal} style={local.revealButton}>
+            onPress={reveal} style={[local.revealButton, clockToolbar && local.clockGripArea]}>
             {!clean && <View style={[local.grip, { backgroundColor: colors.outline }]} />}
           </Pressable>
         </View>
@@ -303,15 +317,57 @@ function NavigationDock({ page, position, visible, compact, reduceMotion, clean,
 
 export default function App() {
   const [mode, setMode] = useState(null);
+  const [library, setLibrary] = useState(emptyLibrary);
+  const [selectedId, setSelectedId] = useState(null);
+  const options = useMemo(() => choices(library), [library]);
+  const background = options.find(item => item.id === selectedId) ?? options[0] ?? plain;
   const [fontsLoaded, fontError] = useFonts({
+    BarlowCondensedSemibold: require('../assets/fonts/BarlowCondensed-SemiBold.ttf'),
+    InterDisplayLight: require('../assets/fonts/Inter-Display-Light.ttf'),
+    SpaceGroteskMedium: require('../assets/fonts/SpaceGrotesk-Medium.ttf'),
     [fonts.body]: require('../assets/fonts/Geist-Regular.ttf'),
     [fonts.mono]: require('../assets/fonts/GeistMono-Regular.ttf'),
     [fonts.pixel]: require('../assets/fonts/GeistPixel-Square.ttf'),
   });
   useEffect(() => {
-    AsyncStorage.getItem(appearanceKey).then(saved => setMode(saved === 'light' ? 'light' : 'dark'))
+    AsyncStorage.multiGet([appearanceKey, 'background', 'artLibrary']).then(([[, saved], [, id], [, raw]]) => {
+      if (raw) setLibrary(JSON.parse(raw));
+      setSelectedId(id);
+      setMode(saved === 'light' ? 'light' : 'dark');
+    })
       .catch(() => setMode('dark'));
   }, []);
+
+  function changeBackground(option) {
+    setSelectedId(option.id);
+    AsyncStorage.setItem('background', option.id).catch(() => {});
+  }
+
+  async function saveLibrary(next, id) {
+    await AsyncStorage.multiSet([['artLibrary', JSON.stringify(next)], ['background', id]]);
+    setLibrary(next);
+    setSelectedId(id);
+  }
+
+  async function addArt() {
+    const item = await pickArt();
+    if (!item) return;
+    try {
+      await saveLibrary({ ...library, imports: [...library.imports, item] }, item.id);
+    } catch (error) {
+      await eraseCopy(item.id);
+      throw error;
+    }
+  }
+
+  async function deleteArt(item) {
+    const next = item.imported
+      ? { ...library, imports: library.imports.filter(entry => entry.id !== item.id) }
+      : { ...library, hidden: [...library.hidden, item.id] };
+    const selected = background.id === item.id ? (choices(next)[0] ?? plain).id : background.id;
+    await saveLibrary(next, selected);
+    if (item.imported) await eraseCopy(item.id);
+  }
 
   function toggleMode() {
     const next = mode === 'dark' ? 'light' : 'dark';
@@ -322,7 +378,7 @@ export default function App() {
   if (!mode || (!fontsLoaded && !fontError)) return <View style={themes.dark.styles.app} />;
   return (
     <ThemeContext.Provider value={themes[mode]}>
-      <SafeAreaProvider><PhoneDeck onToggleMode={toggleMode} /></SafeAreaProvider>
+      <SafeAreaProvider><PhoneDeck onToggleMode={toggleMode} background={background} onBackground={changeBackground} options={options} onAdd={addArt} onDelete={deleteArt} /></SafeAreaProvider>
     </ThemeContext.Provider>
   );
 }
@@ -331,13 +387,14 @@ const local = StyleSheet.create({
   body: { flex: 1 },
   pager: { flex: 1 },
   page: { width: '100%', height: '100%' },
+  clockGripArea: { height: clockGripHeight },
   revealArea: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 48, alignItems: 'center' },
   revealStrip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 36 },
   revealButton: { width: 96, height: 48,
     alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
   grip: { width: 36, height: 4 },
   dockPosition: { position: 'absolute', bottom: dockBottom, left: 8, right: 8, alignItems: 'center' },
-  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 432,
+  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480,
     padding: 2, gap: 2, borderWidth: 1 },
   tabs: { flex: 1, flexDirection: 'row' },
   indicator: { position: 'absolute', bottom: 2, start: 0 },

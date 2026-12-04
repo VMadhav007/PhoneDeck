@@ -2,6 +2,31 @@
 
 PhoneDeck is an Android app for your Linux desktop. The App Dock launches shortcuts, Music controls desktop playback, Metrics shows live readings, Processes shows resource usage and lets you end eligible tasks, Monitor controls the Lenovo Legion R24e, Mouse turns your phone into a trackpad, and Clock provides a customizable fullscreen display.
 
+## Install the standalone Android app
+
+From the repository root, install the mobile dependencies and run the APK build profile. This uses Expo's cloud build service, which uploads the mobile project to Expo. Sign in to your Expo account and follow the prompts to link the project and set up Android signing on the first build. [Expo APK build guide](https://docs.expo.dev/build-reference/apk/)
+
+```sh
+npm ci --prefix mobile
+cd mobile
+npx eas-cli@latest login --browser
+npx eas-cli@latest build --platform android --profile apk
+```
+
+If you already created a project in Expo, link it with `npx eas-cli@latest project:init --id <project-id>` after signing in and before building.
+
+Download the APK from the build link and open it on the phone to install. If the phone is already connected over USB, you can also run `adb -d install -r /path/to/PhoneDeck.apk`.
+
+To build on your PC instead, set up a JDK and the Android SDK with API 37. From the `mobile` directory, run the following. The generated project's default signing is suitable for personal sideloading. Keep using the same signing key when you update an installed APK. [Expo local Android setup](https://docs.expo.dev/get-started/set-up-your-environment/?buildEnv=local&mode=development-build)
+
+```sh
+npx expo prebuild --platform android --no-install
+cd android
+./gradlew :app:assembleRelease
+```
+
+The APK is at `mobile/android/app/build/outputs/apk/release/app-release.apk`, relative to the repository root.
+
 ### Connect the installed app to your PC
 
 Enable USB debugging on the phone, connect it with a USB data cable, and accept the debugging prompt. Run these commands on the PC from the PhoneDeck repository root as your normal desktop user.
@@ -35,7 +60,7 @@ Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires 
 
 ## Phone and desktop behavior
 
-PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. The navigation dock slides away after five seconds. Swipe up from the bottom of the app or tap the handle to bring it back. Swipe down on the dock to hide it immediately. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
+PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. Swipe down on the navigation dock to hide it. Swipe up from the bottom of the app or tap the handle to bring it back. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
 
 PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. The Clock view can hide its controls. Tap the clock face to show them again.
 

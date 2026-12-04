@@ -12,7 +12,7 @@ const chartGrid = dotPath(Array.from({ length: columns * rows }, (_, index) => [
 ]));
 const dashPattern = [0.04, 4.6];
 
-export function PixelGrid({ id, color, spacing, radius, style }) {
+export const PixelGrid = memo(function PixelGrid({ id, color, spacing, radius, style }) {
   return (
     <View pointerEvents="none" style={style} importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height="100%">
@@ -25,7 +25,7 @@ export function PixelGrid({ id, color, spacing, radius, style }) {
       </Svg>
     </View>
   );
-}
+});
 
 const textureInset = { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4 };
 

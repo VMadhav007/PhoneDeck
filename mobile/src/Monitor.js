@@ -2,10 +2,10 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { DotTexture } from './Indicators';
-import ScanOrbit from './ScanOrbit';
+import PixelLoader from './PixelLoader';
 import { PixelPressable, PixelView } from './PixelBorder';
 import { send, useFeed } from './bridge';
-import { fonts, Icon, PixelUnderline, units, useDeckLayout, useTheme } from './ui';
+import { fonts, Icon, PixelUnderline, ThemeContext, themes, units, useDeckLayout, useTheme } from './ui';
 
 const modeRows = [
   [['standard', 'Standard', 'display-spark'], ['fps1', 'FPS1', 'crosshair'],
@@ -16,8 +16,8 @@ const modeRows = [
 const singleModeRow = [modeRows.flat()];
 
 export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduceMotion }) {
-  const { colors, styles } = useTheme();
-  const texturedSurface = { backgroundColor: colors.background };
+  const { styles: pageStyles } = useTheme();
+  const { colors, styles } = themes.dark;
   const { contentWidth, fontScale, height } = useDeckLayout();
   const inlineReadings = contentWidth >= 560 && fontScale <= 1.3;
   const compact = height < 360 || (height < 410 && !inlineReadings);
@@ -77,94 +77,95 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
         pointerEvents={showLoader ? 'none' : 'auto'}
         importantForAccessibility={showLoader ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.split}>
-          <Text accessibilityRole="header" style={[styles.heading, local.heading]}>Monitor</Text>
+          <Text accessibilityRole="header" style={[pageStyles.heading, local.heading]}>Monitor</Text>
           <View style={local.headerSide}>
             {!!status && (
               <Text accessibilityLiveRegion="polite" numberOfLines={2}
                 accessibilityRole={problem ? 'button' : undefined}
                 accessibilityHint={problem ? 'Show the full error' : undefined}
                 onPress={problem ? () => Alert.alert('Monitor', problem) : undefined}
-                style={[problem ? styles.error : styles.caption, local.status]}>
+                style={[problem ? pageStyles.error : pageStyles.caption, local.status]}>
                 {status}
               </Text>
             )}
           </View>
         </View>
-        <View style={local.modeGrid}>
-          {rows.map(row => (
-            <View key={row[0][0]} style={local.modeRow}>
-              {row.map(([id, label, icon]) => {
-                const selected = mode === id;
-                const color = selected ? colors.signal : colors.muted;
-                return (
-                  <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
-                    accessibilityState={{ selected, disabled: !profilesEnabled }}
-                    disabled={!profilesEnabled}
-                    style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
-                      local.modeTile, texturedSurface, (pressed || focused) && styles.dockTilePressed,
-                      !profilesEnabled && !showLoader && local.disabled]}
-                    onPress={() => {
-                      if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
-                    }}>
-                    <DotTexture id={`monitor-dots-${id}`} />
-                    <Icon name={icon} size={compact ? 22 : 36} color={color} />
-                    <Text numberOfLines={2}
-                      style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
-                      {label}
-                    </Text>
-                    {selected && <PixelUnderline style={local.modeIndicator} />}
-                  </PixelPressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-        <PixelView style={[styles.card, local.brightnessCard, texturedSurface, inlineReadings && local.brightnessInline]}>
-          <DotTexture id="monitor-dots-brightness" />
-          <View style={[styles.split, inlineReadings && local.brightnessControl]}>
-            <View style={local.brightnessHeading}>
-              <View style={local.brightnessLabel}>
-                <Icon name="sun" size={18} color={colors.signal} />
-                <Text accessibilityRole="header" style={[styles.caption, local.cardTitle]}>Brightness</Text>
+        <ThemeContext.Provider value={themes.dark}>
+          <View style={local.modeGrid}>
+            {rows.map(row => (
+              <View key={row[0][0]} style={local.modeRow}>
+                {row.map(([id, label, icon]) => {
+                  const selected = mode === id;
+                  const color = !profilesEnabled && !showLoader ? colors.outline : selected ? colors.signal : colors.muted;
+                  return (
+                    <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
+                      accessibilityState={{ selected, disabled: !profilesEnabled }}
+                      disabled={!profilesEnabled}
+                      style={({ pressed, focused }) => [styles.dockTile, compact && local.compactTile,
+                        local.modeTile, (pressed || focused) && styles.dockTilePressed]}
+                      onPress={() => {
+                        if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
+                      }}>
+                      <DotTexture id={`monitor-dots-${id}`} />
+                      <Icon name={icon} size={compact ? 22 : 36} color={color} />
+                      <Text numberOfLines={2}
+                        style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
+                        {label}
+                      </Text>
+                      {selected && <PixelUnderline style={local.modeIndicator} />}
+                    </PixelPressable>
+                  );
+                })}
               </View>
-              {monitor && !monitor.brightnessEnabled && (
-                <Text style={styles.caption}>{locked ? 'Locked' : 'Unavailable'}</Text>
-              )}
-            </View>
-            <View style={[local.sliderArea, !brightnessEnabled && !showLoader && local.disabled]}
-              onTouchStart={brightnessEnabled ? () => setSwipeEnabled(false) : undefined}
-              onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={releaseSlider}>
-              <Slider accessibilityLabel="Monitor brightness"
-                accessibilityHint={locked ? 'Select Standard or Custom FPS2 to adjust brightness' : undefined}
-                disabled={!brightnessEnabled}
-                value={brightness ?? 0} minimumValue={0} maximumValue={maximum} step={1}
-                minimumTrackTintColor={colors.signal} maximumTrackTintColor={colors.outline}
-                thumbTintColor={brightnessEnabled ? colors.signal : colors.muted}
-                onSlidingStart={setPreview} onValueChange={value => {
-                  setPreview(current => current === null ? null : value);
-                }} onSlidingComplete={value => {
-                  releaseSlider();
-                  if (brightnessEnabled && value !== brightness) {
-                    command('brightness', value, 'Setting brightness…');
-                  }
-                }} style={[local.slider, compact && local.compactSlider]} />
-            </View>
-            <Text style={[styles.readout, local.value]} adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.75}>
-              {units(shownBrightness, '%', maximum / 100)}
-            </Text>
+            ))}
           </View>
-          {monitor && (
-            <View style={[styles.row, local.readings, inlineReadings && local.readingsInline]}>
-              <Text style={styles.caption}>Contrast {monitor.contrast ?? '—'}</Text>
-              <Text style={styles.caption}>Gamma {monitor.gamma ?? '—'}</Text>
+          <PixelView style={[styles.card, local.brightnessCard, inlineReadings && local.brightnessInline]}>
+            <DotTexture id="monitor-dots-brightness" />
+            <View style={[styles.split, inlineReadings && local.brightnessControl]}>
+              <View style={local.brightnessHeading}>
+                <View style={local.brightnessLabel}>
+                  <Icon name="sun" size={18} color={colors.signal} />
+                  <Text accessibilityRole="header" style={[styles.caption, local.cardTitle]}>Brightness</Text>
+                </View>
+                {monitor && !monitor.brightnessEnabled && (
+                  <Text style={styles.caption}>{locked ? 'Locked' : 'Unavailable'}</Text>
+                )}
+              </View>
+              <View style={[local.sliderArea, !brightnessEnabled && !showLoader && local.disabled]}
+                onTouchStart={brightnessEnabled ? () => setSwipeEnabled(false) : undefined}
+                onTouchEnd={() => setSwipeEnabled(true)} onTouchCancel={releaseSlider}>
+                <Slider accessibilityLabel="Monitor brightness"
+                  accessibilityHint={locked ? 'Select Standard or Custom FPS2 to adjust brightness' : undefined}
+                  disabled={!brightnessEnabled}
+                  value={brightness ?? 0} minimumValue={0} maximumValue={maximum} step={1}
+                  minimumTrackTintColor={colors.signal} maximumTrackTintColor={colors.outline}
+                  thumbTintColor={brightnessEnabled ? colors.signal : colors.muted}
+                  onSlidingStart={setPreview} onValueChange={value => {
+                    setPreview(current => current === null ? null : value);
+                  }} onSlidingComplete={value => {
+                    releaseSlider();
+                    if (brightnessEnabled && value !== brightness) {
+                      command('brightness', value, 'Setting brightness…');
+                    }
+                  }} style={[local.slider, compact && local.compactSlider]} />
+              </View>
+              <Text style={[styles.readout, local.value]} adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.75}>
+                {units(shownBrightness, '%', maximum / 100)}
+              </Text>
             </View>
-          )}
-        </PixelView>
+            {monitor && (
+              <View style={[styles.row, local.readings, inlineReadings && local.readingsInline]}>
+                <Text style={styles.caption}>Contrast {monitor.contrast ?? '—'}</Text>
+                <Text style={styles.caption}>Gamma {monitor.gamma ?? '—'}</Text>
+              </View>
+            )}
+          </PixelView>
+        </ThemeContext.Provider>
       </View>
       {showLoader && (
         <View style={local.loaderOverlay} accessible accessibilityRole="progressbar"
           accessibilityLabel={loadingLabel} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
-          <ScanOrbit reduceMotion={reduceMotion} />
+          <PixelLoader reduceMotion={reduceMotion} />
         </View>
       )}
     </View>
@@ -181,10 +182,10 @@ const local = StyleSheet.create({
   status: { textAlign: 'right', fontSize: 13 },
   modeGrid: { gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8 },
-  modeTile: { flex: 1, minWidth: 0, paddingHorizontal: 4 },
+  modeTile: { backgroundColor: themes.dark.colors.background, flex: 1, minWidth: 0, paddingHorizontal: 4 },
   compactTile: { minHeight: 54, paddingTop: 4, paddingBottom: 8, gap: 2 },
   modeIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
-  brightnessCard: { marginTop: 'auto', paddingHorizontal: 12, paddingVertical: 5, gap: 4 },
+  brightnessCard: { backgroundColor: themes.dark.colors.background, marginTop: 'auto', paddingHorizontal: 12, paddingVertical: 5, gap: 4 },
   brightnessInline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   brightnessControl: { flex: 1, minWidth: 0 },
   brightnessHeading: { gap: 2 },

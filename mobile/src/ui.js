@@ -9,13 +9,13 @@ export const fonts = {
 
 const palettes = {
   dark: {
-    background: '#000000', panel: '#101010', panelRaised: '#1A1A1A', line: '#303030',
+    background: '#000000', glass: 'rgba(6, 10, 16, 0.42)', panel: '#101010', panelRaised: '#1A1A1A', line: '#303030',
     outline: '#6B6B6B', text: '#F4F4F0', muted: '#A4A4A0', ink: '#000000',
     signal: '#FA6B50', danger: '#FF6C71', success: '#90C9A5', spotify: '#1ED760',
     crunchyroll: '#FF782B', hotstar: '#F7CF63',
   },
   light: {
-    background: '#F5F4EF', panel: '#EBEAE4', panelRaised: '#E2E0D8', line: '#CCCAC1',
+    background: '#F5F4EF', glass: 'rgba(245, 244, 239, 0.76)', panel: '#EBEAE4', panelRaised: '#E2E0D8', line: '#CCCAC1',
     outline: '#77756E', text: '#171714', muted: '#57564F', ink: '#F5F4EF',
     signal: '#AB371E', danger: '#B5131A', success: '#2D6545', spotify: '#16743A',
     crunchyroll: '#A84200', hotstar: '#8C5A00',

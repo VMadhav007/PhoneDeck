@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 const note = `
 ............
@@ -32,18 +32,18 @@ const patterns = {
 ....####....
 `,
   hotstar: `
-......#.....
-......#...#.
-..#..##..#..
-...#.##.#...
-....####....
-.#########..
-...#######..
-...######...
-..#..##..#..
-.#...#....#.
-.....#......
-....#.......
+........#...
+........#...
+...#...###..
+......#####.
+.....#######
+..#...#####.
+.....#.###..
+....#...#...
+...#....#...
+..#..#......
+.#..#.......
+...#........
 `,
   stopwatch: `
 ............
@@ -401,10 +401,9 @@ const grid = `
 `;
 
 const bitmapSize = 12;
-const cells = pattern => pattern.trim().split('\n').flatMap((row, y) =>
-  Array.from(row.matchAll(/#+/g), run => ({
-    left: run.index, top: y, width: run[0].length,
-  })));
+const iconPath = pattern => pattern.trim().split('\n').flatMap((row, y) =>
+  Array.from(row.matchAll(/#+/g), run =>
+    `M${run.index} ${y}h${run[0].length}v1h-${run[0].length}z`)).join('');
 
 const centered = rows => ['............', '............',
   ...rows.map(row => '..' + row + '..'), '............', '............',
@@ -613,23 +612,15 @@ const controls = {
   ]),
 };
 
-const icons = new Map(Object.entries({ ...patterns, ...controls, grid }).map(([name, pattern]) => [name, cells(pattern)]));
-const fallbackIcon = cells(grid);
+const icons = new Map(Object.entries({ ...patterns, ...controls, grid }).map(([name, pattern]) => [name, iconPath(pattern)]));
+const fallbackIcon = iconPath(grid);
 
 export default memo(function PixelIcon({ name, color, size }) {
   const shape = icons.get(name) || fallbackIcon;
-  const pixel = size / bitmapSize;
   return (
-    <View style={{ width: size, height: size }} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-      {shape.map((cell, index) => (
-        <View key={index} style={[styles.cell, {
-          left: cell.left * pixel, top: cell.top * pixel, width: cell.width * pixel, height: pixel, backgroundColor: color,
-        }]} />
-      ))}
-    </View>
+    <Svg width={size} height={size} viewBox={`0 0 ${bitmapSize} ${bitmapSize}`}
+      pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+      <Path d={shape} fill={color} />
+    </Svg>
   );
-});
-
-const styles = StyleSheet.create({
-  cell: { position: 'absolute' },
 });
