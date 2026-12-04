@@ -1,5 +1,5 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useAnimatedValue, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -8,9 +8,12 @@ import PagerView from 'react-native-pager-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Dock, Metrics, Processes } from './DesktopViews';
 import Clock from './Clock';
-import BackgroundSettings from './BackgroundSettings';
+import ConnectionSettings, { connectionStorageKey } from './ConnectionSettings';
+import { setWifiConnection } from './bridge';
+import ArtPicker from './ArtPicker';
 import { choices, emptyLibrary, eraseCopy, pickArt, plain } from './artLibrary';
 import KnightBackground from './KnightBackground';
+import MediaDock from './MediaDock';
 import Music from './Music';
 import Monitor from './Monitor';
 import Mouse from './Mouse';
@@ -25,8 +28,10 @@ const pages = [
   { label: 'Monitor', icon: 'monitor' },
   { label: 'Mouse', icon: 'mouse' },
   { label: 'Clock', icon: 'clock' },
+  { label: 'Media', icon: 'play' },
 ];
-const clockPage = pages.length - 1;
+const clockPage = pages.length - 2;
+const mediaPage = pages.length - 1;
 const appearanceKey = 'appearance';
 const dockBottom = 8;
 const clockGripHeight = 18;
@@ -79,6 +84,8 @@ function ImmersiveSystemBars() {
 }
 
 function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onDelete }) {
+  const [connectionOpen, setConnectionOpen] = useState(false);
+  const [connectionRevision, setConnectionRevision] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
   const [settledTheme, setSettledTheme] = useState(theme);
@@ -90,35 +97,43 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   }, [theme, settledTheme]);
   const { width, height, fontScale } = useWindowDimensions();
   const [frame, setFrame] = useState(null);
+  const onBodyLayout = useCallback(({ nativeEvent: { layout: { width, height } } }) => {
+    setFrame(previous => previous?.width === width && previous?.height === height ? previous : { width, height });
+  }, []);
   const contentWidth = frame?.width ?? width;
   const contentHeight = frame?.height ?? height;
   const landscape = width > height;
   const layout = useMemo(() => ({ contentWidth, landscape, height: contentHeight, fontScale }),
     [contentWidth, landscape, contentHeight, fontScale]);
   const pager = useRef(null);
-  const scrollPosition = useRef(new Animated.Value(0)).current;
-  const scrollOffset = useRef(new Animated.Value(0)).current;
+  const scrollPosition = useAnimatedValue(0);
+  const scrollOffset = useAnimatedValue(0);
   const dockPosition = useMemo(() => Animated.add(scrollPosition, scrollOffset), [scrollPosition, scrollOffset]);
   const onPageScroll = useMemo(() => Animated.event(
     [{ nativeEvent: { position: scrollPosition, offset: scrollOffset } }],
     { useNativeDriver: true },
   ), [scrollPosition, scrollOffset]);
   const paging = useRef(false);
+  const selectedPage = useRef(0);
   const pageSettledAt = useRef(-Infinity);
   const [page, setPage] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const [hideClockControls, setHideClockControls] = useState(false);
+  const [hideMediaControls, setHideMediaControls] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
   const clockFullscreen = page === clockPage && hideClockControls;
-  const navigationVisible = dockVisible && !clockFullscreen;
+  const mediaFullscreen = page === mediaPage && hideMediaControls;
+  const fullscreen = clockFullscreen || mediaFullscreen;
+  const navigationVisible = dockVisible && !fullscreen;
   const showNavigation = useCallback(() => {
     setDockVisible(true);
     setHideClockControls(false);
+    setHideMediaControls(false);
   }, []);
   const hideNavigation = useCallback(() => setDockVisible(false), []);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const tint = useRef(new Animated.Value(theme.mode === 'light' ? 0.85 : 0)).current;
-  function switchTheme() {
+  const tint = useAnimatedValue(theme.mode === 'light' ? 0.85 : 0);
+  const switchTheme = useCallback(() => {
     const target = theme.mode === 'dark' ? 0.85 : 0;
     if (reduceMotion) tint.setValue(target);
     else Animated.timing(tint, {
@@ -126,11 +141,21 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
       useNativeDriver: true, isInteraction: false,
     }).start();
     onToggleMode();
-  }
+  }, [onToggleMode, reduceMotion, theme.mode, tint]);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openConnection = useCallback(() => setConnectionOpen(true), []);
 
   const canUpdate = useCallback(() => !paging.current, []);
   const canOpenProcess = useCallback(() => !paging.current && performance.now() - pageSettledAt.current >= 150, []);
-  const setSwipeEnabled = useCallback(enabled => pager.current?.setScrollEnabled(enabled), []);
+  const swipeEnabled = useRef(true);
+  const setSwipeEnabled = useCallback(enabled => {
+    if (!pager.current || swipeEnabled.current === enabled) return;
+    swipeEnabled.current = enabled;
+    pager.current.setScrollEnabled(enabled);
+  }, []);
+  useEffect(() => {
+    if (page === mediaPage) setSwipeEnabled(!mediaFullscreen);
+  }, [mediaFullscreen, page, setSwipeEnabled]);
   const navigate = useCallback(index => {
     if (reduceMotion) pager.current?.setPageWithoutAnimation(index);
     else pager.current?.setPage(index);
@@ -156,19 +181,28 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   useEffect(() => {
     if (!foreground) {
       paging.current = false;
-      setSwipeEnabled(true);
+      setPage(selectedPage.current);
+      setSwipeEnabled(!mediaFullscreen);
     }
-  }, [foreground, setSwipeEnabled]);
+  }, [foreground, mediaFullscreen, setSwipeEnabled]);
 
-  function onPageSelected({ nativeEvent: { position } }) {
-    setPage(position);
-    setSwipeEnabled(true);
-  }
+  const onPageSelected = useCallback(({ nativeEvent: { position } }) => {
+    selectedPage.current = position;
+    if (!paging.current) {
+      setPage(position);
+      setSwipeEnabled(!mediaFullscreen);
+    }
+  }, [mediaFullscreen, setSwipeEnabled]);
 
-  function onPageScrollStateChanged({ nativeEvent: { pageScrollState } }) {
-    if (paging.current && pageScrollState === 'idle') pageSettledAt.current = performance.now();
+  const onPageScrollStateChanged = useCallback(({ nativeEvent: { pageScrollState } }) => {
+    const settled = paging.current && pageScrollState === 'idle';
     paging.current = pageScrollState !== 'idle';
-  }
+    if (settled) {
+      pageSettledAt.current = performance.now();
+      setPage(selectedPage.current);
+      setSwipeEnabled(!mediaFullscreen);
+    }
+  }, [mediaFullscreen, setSwipeEnabled]);
 
   const screens = [
     <Dock active={foreground && page === 0} canUpdate={canUpdate} reduceMotion={reduceMotion} />,
@@ -179,35 +213,39 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
       reduceMotion={reduceMotion} />,
     <Mouse active={foreground && page === 5} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Clock bottomInset={clockGripHeight}
-      foreground={foreground} visible={page === clockPage}
+      foreground={foreground} visible={page === clockPage} canUpdate={canUpdate}
       hideControls={hideClockControls} setHideControls={setHideClockControls} setSwipeEnabled={setSwipeEnabled} />,
+    <MediaDock active={foreground && page === mediaPage} fullscreen={mediaFullscreen}
+      setFullscreen={setHideMediaControls} reduceMotion={reduceMotion} />,
   ];
 
   return (
-    <SafeAreaView style={themes.dark.styles.app} edges={['left', 'right']}>
-      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion} />
+    <SafeAreaView style={themes.dark.styles.app} edges={mediaFullscreen ? [] : ['left', 'right']}>
+      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion && !mediaFullscreen} />
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
-      <View style={local.body} onLayout={({ nativeEvent: { layout: { width, height } } }) => setFrame({ width, height })}>
+      <View style={local.body} onLayout={onBodyLayout}>
         <AnimatedPagerView ref={pager} style={local.pager} initialPage={0} overScrollMode="never"
-          onPageScroll={onPageScroll}
-          offscreenPageLimit={2} onPageSelected={onPageSelected} onPageScrollStateChanged={onPageScrollStateChanged}>
+          onPageScroll={reduceMotion ? undefined : onPageScroll}
+          offscreenPageLimit={1} onPageSelected={onPageSelected} onPageScrollStateChanged={onPageScrollStateChanged}>
           {screens.map((screen, index) => (
             <View key={pages[index].label} collapsable={false} style={local.page}
               pointerEvents={index === page ? 'auto' : 'none'}
               importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}>
               <ThemeContext.Provider value={index === page ? theme : offscreenTheme}>
-                <DeckLayoutContext.Provider value={layout}>{screen}</DeckLayoutContext.Provider>
+                <DeckLayoutContext.Provider value={layout}><React.Fragment key={index >= clockPage ? 0 : connectionRevision}>{screen}</React.Fragment></DeckLayoutContext.Provider>
               </ThemeContext.Provider>
             </View>
           ))}
         </AnimatedPagerView>
         <NavigationDock clockToolbar={page === clockPage && !hideClockControls}
           page={page} position={dockPosition} visible={navigationVisible}
-          compact={contentWidth < 430 || fontScale > 1.2} reduceMotion={reduceMotion}
-          clean={clockFullscreen} reveal={showNavigation} hide={hideNavigation}
-          navigate={navigate} onToggleMode={switchTheme} onSettings={() => setSettingsOpen(true)} />
-        {settingsOpen && <BackgroundSettings options={options} onAdd={onAdd} onDelete={onDelete} selected={background} reduceMotion={reduceMotion}
+          compact={contentWidth < 480 || fontScale > 1.2} reduceMotion={reduceMotion}
+          clean={fullscreen} reveal={showNavigation} hide={hideNavigation}
+          navigate={navigate} onToggleMode={switchTheme} onSettings={openSettings} onConnection={openConnection} />
+        {connectionOpen && <ConnectionSettings onClose={() => setConnectionOpen(false)}
+          onChange={() => setConnectionRevision(value => value + 1)} />}
+        {settingsOpen && <ArtPicker options={options} onAdd={onAdd} onDelete={onDelete} selected={background} reduceMotion={reduceMotion}
           onClose={() => { setSettingsOpen(false); showNavigation(); }}
           onSelect={option => { onBackground(option); setSettingsOpen(false); showNavigation(); }} />}
       </View>
@@ -215,11 +253,11 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   );
 }
 
-function NavigationDock({ clockToolbar, page, position, visible, compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings }) {
+const NavigationDock = memo(function NavigationDock({ clockToolbar, page, position, visible, compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings, onConnection }) {
   const { mode, colors, styles } = useTheme();
   const [tabWidth, setTabWidth] = useState(0);
   const [dockHeight, setDockHeight] = useState(48);
-  const visibility = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const visibility = useAnimatedValue(visible ? 1 : 0);
   const translateY = useMemo(() => visibility.interpolate({
     inputRange: [0, 1], outputRange: [dockHeight + dockBottom, 0],
   }), [dockHeight, visibility]);
@@ -298,8 +336,9 @@ function NavigationDock({ clockToolbar, page, position, visible, compact, reduce
           <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             icon={mode === 'dark' ? 'sun' : 'moon'} iconOnly onPress={() => { onToggleMode(); reveal(); }}
             style={[local.modeButton, { borderColor: colors.line }]} />
+          <Button label="Desktop connection" icon="wifi" iconOnly onPress={onConnection} style={local.modeButton} />
           <Button label="Background settings" icon="sliders" iconOnly onPress={onSettings}
-            style={[local.modeButton, { borderColor: colors.line }]} />
+            style={[local.modeButton, local.settingsButton]} />
         </PixelView>
       </Animated.View>
       {!visible && (
@@ -313,14 +352,14 @@ function NavigationDock({ clockToolbar, page, position, visible, compact, reduce
       )}
     </>
   );
-}
+});
 
 export default function App() {
   const [mode, setMode] = useState(null);
   const [library, setLibrary] = useState(emptyLibrary);
   const [selectedId, setSelectedId] = useState(null);
   const options = useMemo(() => choices(library), [library]);
-  const background = options.find(item => item.id === selectedId) ?? options[0] ?? plain;
+  const background = options.find(item => item.id === selectedId) ?? plain;
   const [fontsLoaded, fontError] = useFonts({
     BarlowCondensedSemibold: require('../assets/fonts/BarlowCondensed-SemiBold.ttf'),
     InterDisplayLight: require('../assets/fonts/Inter-Display-Light.ttf'),
@@ -330,9 +369,10 @@ export default function App() {
     [fonts.pixel]: require('../assets/fonts/GeistPixel-Square.ttf'),
   });
   useEffect(() => {
-    AsyncStorage.multiGet([appearanceKey, 'background', 'artLibrary']).then(([[, saved], [, id], [, raw]]) => {
+    AsyncStorage.multiGet([appearanceKey, 'background', 'artLibrary', connectionStorageKey]).then(([[, saved], [, id], [, raw], [, connection]]) => {
       if (raw) setLibrary(JSON.parse(raw));
       setSelectedId(id);
+      if (connection) setWifiConnection(JSON.parse(connection));
       setMode(saved === 'light' ? 'light' : 'dark');
     })
       .catch(() => setMode('dark'));
@@ -361,12 +401,10 @@ export default function App() {
   }
 
   async function deleteArt(item) {
-    const next = item.imported
-      ? { ...library, imports: library.imports.filter(entry => entry.id !== item.id) }
-      : { ...library, hidden: [...library.hidden, item.id] };
-    const selected = background.id === item.id ? (choices(next)[0] ?? plain).id : background.id;
+    const next = { imports: library.imports.filter(entry => entry.id !== item.id) };
+    const selected = background.id === item.id ? (next.imports[0] ?? plain).id : background.id;
     await saveLibrary(next, selected);
-    if (item.imported) await eraseCopy(item.id);
+    await eraseCopy(item.id);
   }
 
   function toggleMode() {
@@ -394,7 +432,7 @@ const local = StyleSheet.create({
     alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
   grip: { width: 36, height: 4 },
   dockPosition: { position: 'absolute', bottom: dockBottom, left: 8, right: 8, alignItems: 'center' },
-  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480,
+  dock: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 528,
     padding: 2, gap: 2, borderWidth: 1 },
   tabs: { flex: 1, flexDirection: 'row' },
   indicator: { position: 'absolute', bottom: 2, start: 0 },
@@ -404,4 +442,5 @@ const local = StyleSheet.create({
   tabLabel: { fontFamily: fonts.body, fontSize: 10, letterSpacing: 0, textTransform: 'none' },
   modeButton: { minHeight: 44, minWidth: 44, paddingHorizontal: 6, paddingVertical: 4,
     backgroundColor: 'transparent', borderWidth: 0, borderStartWidth: 1 },
+  settingsButton: { borderStartWidth: 0 },
 });

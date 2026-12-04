@@ -66,7 +66,7 @@ function PreferenceSlider({ label, value, minimumValue = 0, onChange, setSwipeEn
 
 const pages = [faceNames[faceNames.length - 1], ...faceNames, faceNames[0]];
 
-function TimeFaces({ active, prefs, preference, hideControls, setHideControls }) {
+function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHideControls }) {
   const { mode, styles, colors } = useTheme();
   const local = clockStyles[mode];
   const pager = useRef(null);
@@ -80,12 +80,16 @@ function TimeFaces({ active, prefs, preference, hideControls, setHideControls })
     let timer;
     function tick() {
       const timestamp = Date.now();
+      if (!canUpdate()) {
+        timer = setTimeout(tick, 100);
+        return;
+      }
       setNow(timestamp);
       timer = setTimeout(tick, interval - timestamp % interval);
     }
     tick();
     return () => clearTimeout(timer);
-  }, [active, interval]);
+  }, [active, canUpdate, interval]);
 
   function selected({ nativeEvent: { position } }) {
     const index = faceNames.indexOf(pages[position]) + 1;
@@ -210,12 +214,12 @@ const TimeSettings = memo(function TimeSettings({ prefs, preference, setSwipeEna
   );
 });
 
-export default memo(function Clock({ bottomInset, foreground, visible, hideControls, setHideControls, setSwipeEnabled }) {
+export default memo(function Clock({ bottomInset, foreground, visible, canUpdate, hideControls, setHideControls, setSwipeEnabled }) {
   const { prefs, preference, loaded } = useClockPreferences();
-  const time = loaded && <TimeFaces active={foreground && visible} prefs={prefs} preference={preference}
+  const time = loaded && <TimeFaces active={foreground && visible} canUpdate={canUpdate} prefs={prefs} preference={preference}
     hideControls={hideControls} setHideControls={setHideControls} />;
   const timeSettings = <TimeSettings prefs={prefs} preference={preference} setSwipeEnabled={setSwipeEnabled} />;
-  return <ClockTools bottomInset={bottomInset} foreground={foreground} visible={visible} hidden={hideControls}
+  return <ClockTools bottomInset={bottomInset} foreground={foreground} visible={visible} canUpdate={canUpdate} hidden={hideControls}
     military={prefs.military} onFullscreenChange={setHideControls} time={time} timeSettings={timeSettings} />;
 });
 

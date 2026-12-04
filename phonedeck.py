@@ -1,7 +1,8 @@
 import argparse
+import ipaddress
 import json
 import os
-from contextlib import closing
+from contextlib import ExitStack, closing
 
 from pc_processes import Processes
 import desktop_devices
@@ -16,6 +17,7 @@ import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from urllib.parse import parse_qs
 
 from usb import METRO_PORT, maintain_usb_forward, run_usb
@@ -101,13 +103,19 @@ class Panel(BaseHTTPRequestHandler):
 
     def valid_client(self):
         # A browser cannot send this header cross-origin without a successful preflight.
-        return (self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-                and self.headers.get("X-PhoneDeck") == "app"
-                and not self.headers.get("Origin"))
+        if self.headers.get("X-PhoneDeck") != "app" or self.headers.get("Origin"):
+            return False
+        if self.headers.get("Host") != f"{self.server.server_address[0]}:{self.server.server_port}":
+            return False
+        key = self.server.wifi_key
+        if key is None:
+            return self.client_address[0] == "127.0.0.1"
+        supplied = self.headers.get("X-PhoneDeck-Key", "")
+        return supplied.isascii() and secrets.compare_digest(supplied, key)
 
     def do_GET(self):
         if not self.valid_client():
-            return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
+            return self.respond(403, {"error": "Check your PhoneDeck connection settings and Wi-Fi key."})
         if self.path in ("/connection", "/connection?radios=1"):
             shortcuts = []
             for label, command in apps.items():
@@ -146,7 +154,7 @@ class Panel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self.valid_client():
-            return self.respond(403, {"error": "Open PhoneDeck in Expo Go."})
+            return self.respond(403, {"error": "Check your PhoneDeck connection settings and Wi-Fi key."})
         if self.path not in ("/launch", "/media", "/monitor", "/mouse", "/processes/end", "/devices"):
             return self.respond(404, {"error": "Unknown endpoint."})
         try:
@@ -159,6 +167,8 @@ class Panel(BaseHTTPRequestHandler):
         if fields.get("token") != [self.server.token]:
             return self.respond(403, {"error": "The desktop bridge restarted. Try again."})
         if self.path == "/devices":
+            if self.server.wifi_key and fields.get("password"):
+                return self.respond(403, {"error": "Use USB to enter a new desktop Wi-Fi password."})
             try:
                 return self.respond(200, desktop_devices.command(fields))
             except ValueError:
@@ -241,6 +251,8 @@ def main():
         CDLL(None).prctl(pr_set_name, b"PhoneDeck", 0, 0, 0)
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--wifi", metavar="PC_IPV4",
+                        help="Also listen on this LAN IPv4 address with a Wi-Fi pairing key.")
     parser.add_argument("--usb", action="store_true")
     parser.add_argument("--clear", action="store_true",
                         help="Clear Metro's cache before starting the Expo Go session.")
@@ -256,12 +268,35 @@ def main():
         parser.error("--clear requires --usb")
     if args.usb and (not 1 <= args.metro_port <= 65535 or args.metro_port == args.port):
         parser.error("--metro-port must be between 1 and 65535 and differ from --port")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Panel) as server, closing(Mouse()) as mouse:
+    if args.wifi:
+        try:
+            address = ipaddress.IPv4Address(args.wifi)
+        except ValueError:
+            parser.error("--wifi requires the PC's LAN IPv4 address")
+        if address.is_loopback or address.is_unspecified or address.is_multicast:
+            parser.error("--wifi requires a specific LAN interface address")
+
+    with ExitStack() as stack:
+        server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", args.port), Panel))
+        mouse = stack.enter_context(closing(Mouse()))
         server.processes = Processes()
         server.metrics = pc_metrics.Metrics()
         server.monitor = Monitor()
         server.mouse = mouse
         server.token = secrets.token_hex(32)
+        server.wifi_key = None
+        if args.wifi:
+            wifi = stack.enter_context(ThreadingHTTPServer((args.wifi, server.server_port), Panel))
+            wifi.processes = server.processes
+            wifi.metrics = server.metrics
+            wifi.monitor = server.monitor
+            wifi.mouse = server.mouse
+            wifi.token = server.token
+            wifi.wifi_key = secrets.token_hex(16)
+            Thread(target=wifi.serve_forever, daemon=True).start()
+            stack.callback(wifi.shutdown)
+            print(f"PhoneDeck Wi-Fi address: {args.wifi}:{wifi.server_port}", flush=True)
+            print(f"PhoneDeck Wi-Fi key: {wifi.wifi_key}", flush=True)
         print(f"PhoneDeck bridge listening on 127.0.0.1:{server.server_port}.", flush=True)
         if args.usb:
             run_usb(server, production=args.production, metro_port=args.metro_port, clear=args.clear)

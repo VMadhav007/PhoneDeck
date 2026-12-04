@@ -39,7 +39,7 @@ function Readout({ value }) {
   return <Text numberOfLines={1} adjustsFontSizeToFit style={[local.readout, { color: colors.signal }]}>{value}</Text>;
 }
 
-function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, hidden }) {
+function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, canUpdate, hidden }) {
   const { styles } = useTheme();
   const running = stopwatch.started !== null;
   const [tick, setTick] = useState(() => performance.now());
@@ -48,10 +48,13 @@ function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, hidden }
 
   useEffect(() => {
     if (!running || !active) return;
-    setTick(performance.now());
-    const interval = setInterval(() => setTick(performance.now()), preferences.hundredths ? 50 : 200);
+    function refresh() {
+      if (canUpdate()) setTick(performance.now());
+    }
+    refresh();
+    const interval = setInterval(refresh, preferences.hundredths ? 50 : 200);
     return () => clearInterval(interval);
-  }, [active, preferences.hundredths, running]);
+  }, [active, canUpdate, preferences.hundredths, running]);
 
   function toggle() {
     const now = performance.now();
@@ -210,7 +213,7 @@ function PomodoroPanel({ timer, now, busy, message, onToggle, onSkip, onReset, h
   );
 }
 
-export default function ClockTools({ bottomInset, foreground, visible, hidden, military, onFullscreenChange, time, timeSettings }) {
+export default function ClockTools({ bottomInset, foreground, visible, canUpdate, hidden, military, onFullscreenChange, time, timeSettings }) {
   const { styles } = useTheme();
   const [panel, setPanel] = useState('time');
   const [toolbarHeight, setToolbarHeight] = useState(48);
@@ -274,11 +277,17 @@ export default function ClockTools({ bottomInset, foreground, visible, hidden, m
     if (!foreground || !ready) return;
     const upcoming = [alarm?.at, pomodoro.deadline].filter(at => at > now);
     if (!upcoming.length) return;
-    const delay = Math.max(0, Math.min(...upcoming) - Date.now());
+    const deadline = Math.min(...upcoming);
+    const delay = Math.max(0, deadline - Date.now());
     const refreshDelay = showPomodoroCountdown && pomodoro.deadline > now ? Math.min(delay, 200) : delay;
-    const timeout = setTimeout(() => setNow(Date.now()), refreshDelay);
+    let timeout = setTimeout(function refresh() {
+      const timestamp = Date.now();
+      // Keep deadline handling independent of the countdown's visual refresh.
+      if (timestamp >= deadline || canUpdate()) setNow(timestamp);
+      else timeout = setTimeout(refresh, Math.min(deadline - timestamp, 200));
+    }, refreshDelay);
     return () => clearTimeout(timeout);
-  }, [alarm?.at, foreground, now, pomodoro.deadline, ready, showPomodoroCountdown]);
+  }, [alarm?.at, canUpdate, foreground, now, pomodoro.deadline, ready, showPomodoroCountdown]);
 
   useEffect(() => {
     if (!foreground || !alarmDue || alarm.scheduled || shownAlarm.current === alarm.at) return;
@@ -389,7 +398,7 @@ export default function ClockTools({ bottomInset, foreground, visible, hidden, m
         </>
       ) : (
         <StopwatchPanel stopwatch={stopwatch} setStopwatch={setStopwatch}
-          preferences={stopwatchPreferences} active={foreground && visible} hidden={hidden} />
+          preferences={stopwatchPreferences} active={foreground && visible} canUpdate={canUpdate} hidden={hidden} />
       );
       break;
     case 'alarm':

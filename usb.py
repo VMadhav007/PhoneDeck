@@ -14,8 +14,8 @@ ADB = ["adb", "-d"]
 
 
 @contextmanager
-def maintain_usb_forward(port):
-    endpoint = f"tcp:{port}"
+def maintain_usb_forward(*ports):
+    endpoints = [f"tcp:{port}" for port in ports]
     stopped = Event()
 
     def watch():
@@ -23,11 +23,17 @@ def maintain_usb_forward(port):
             try:
                 mappings = subprocess.run([*ADB, "reverse", "--list"], capture_output=True,
                                           text=True, timeout=3)
-                if mappings.returncode == 0 and not any(
-                    row.split()[-2:-1] == [endpoint] for row in mappings.stdout.splitlines()
-                ) and not stopped.is_set():
-                    subprocess.run([*ADB, "reverse", "--no-rebind", endpoint, endpoint],
-                                   capture_output=True, timeout=3)
+                if mappings.returncode == 0:
+                    active = {tuple(row.split()[-2:]) for row in mappings.stdout.splitlines()}
+                    for endpoint in endpoints:
+                        if stopped.is_set():
+                            break
+                        if (endpoint, endpoint) in active:
+                            continue
+                        result = subprocess.run([*ADB, "reverse", endpoint, endpoint],
+                                                capture_output=True, timeout=3)
+                        if result.returncode == 0:
+                            print(f"PhoneDeck USB forwarding ready on {endpoint}.", flush=True)
             except FileNotFoundError:
                 print("Install adb to enable automatic USB connection.", flush=True)
                 return
@@ -113,5 +119,6 @@ def run_usb(server, *, production=False, metro_port=METRO_PORT, clear=False):
         subprocess.run([*ADB, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                         "-d", f"{url}?__expo_disable_fab=1", "-p", "host.exp.exponent"], check=True)
         print(f"PhoneDeck USB session at {url}. Press Ctrl+C to stop.", flush=True)
-        if process.wait():
-            raise OSError(f"Metro exited with status {process.returncode}.")
+        with maintain_usb_forward(server.server_port, metro_port):
+            if process.wait():
+                raise OSError(f"Metro exited with status {process.returncode}.")

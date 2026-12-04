@@ -106,7 +106,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
                       onPress={() => {
                         if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
                       }}>
-                      <DotTexture id={`monitor-dots-${id}`} />
+                      <DotTexture />
                       <Icon name={icon} size={compact ? 22 : 36} color={color} />
                       <Text numberOfLines={2}
                         style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
@@ -120,7 +120,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
             ))}
           </View>
           <PixelView style={[styles.card, local.brightnessCard, inlineReadings && local.brightnessInline]}>
-            <DotTexture id="monitor-dots-brightness" />
+            <DotTexture />
             <View style={[styles.split, inlineReadings && local.brightnessControl]}>
               <View style={local.brightnessHeading}>
                 <View style={local.brightnessLabel}>
@@ -192,8 +192,7 @@ const local = StyleSheet.create({
   brightnessLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cardTitle: { fontFamily: fonts.display },
   value: { fontFamily: fonts.display, fontSize: 24, includeFontPadding: false },
-  loaderOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.32)' },
+  loaderOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   slider: { height: 48 },
   compactSlider: { height: 44 },
   sliderArea: { flex: 1, minWidth: 0 },

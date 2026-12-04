@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 
 const port = process.env.EXPO_PUBLIC_PHONEDECK_PORT || '8765';
-const address = 'http://127.0.0.1:' + port;
+const usbAddress = 'http://127.0.0.1:' + port;
+let wifi = null;
 
-async function request(path, fields) {
-  const controller = new AbortController();
+export function wifiConnection() {
+  return wifi;
+}
+
+export function setWifiConnection(connection) {
+  wifi = connection;
+}
+
+export function checkWifiConnection(connection) {
+  return request('/connection', undefined, connection);
+}
+
+async function request(path, fields, connection = wifi, controller = new AbortController(), canRead) {
   const timeoutMs = path === '/mouse' ? 3500 : fields && ['/monitor', '/devices'].includes(path) ? 50000 : 9000;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const headers = { 'X-PhoneDeck': 'app' };
-  const options = { headers, signal: controller.signal };
+  if (connection) headers['X-PhoneDeck-Key'] = connection.key;
+  const address = connection ? 'http://' + connection.address : usbAddress;
+  const options = { headers, redirect: 'error', signal: controller.signal };
   if (fields) {
     options.method = 'POST';
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -19,12 +33,13 @@ async function request(path, fields) {
 
   try {
     const response = await fetch(address + path, options);
+    if (canRead && !canRead()) return;
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'The PC could not complete that request.');
     return data;
   } catch (error) {
     if (error.name === 'AbortError' || error instanceof TypeError) {
-      throw new Error('Desktop bridge unavailable. Check the USB connection.');
+      throw new Error(connection ? 'Desktop bridge unavailable. Check the PC address and Wi-Fi network.' : 'Desktop bridge unavailable. Check USB or open Desktop connection to use Wi-Fi.');
     }
     throw error;
   } finally {
@@ -33,8 +48,12 @@ async function request(path, fields) {
 }
 
 export async function send(path, fields) {
-  const { token } = await request('/connection');
-  return request(path, [...fields, ['token', token]]);
+  const connection = wifi;
+  if (connection && path === '/devices' && fields.some(([key]) => key === 'password')) {
+    throw new Error('Use USB to enter a new desktop Wi-Fi password.');
+  }
+  const { token } = await request('/connection', undefined, connection);
+  return request(path, [...fields, ['token', token]], connection);
 }
 
 export function sendMouse(token, events) {
@@ -50,19 +69,27 @@ export function useFeed(path, active, interval, canUpdate) {
     if (!active) return;
     let cancelled = false;
     let timer;
+    let controller;
+    const canPublish = () => !cancelled && canUpdate();
 
     async function poll() {
       if (!canUpdate()) {
         timer = setTimeout(poll, 250);
         return;
       }
+      let nextPoll = interval;
+      controller = new AbortController();
       try {
-        const data = await request(path);
-        if (!cancelled && canUpdate()) setResult({ data, error: '' });
+        const data = await request(path, undefined, wifi, controller, canPublish);
+        if (data !== undefined && canPublish()) setResult({ data, error: '' });
+        else nextPoll = 250;
       } catch (error) {
-        if (!cancelled && canUpdate()) setResult({ data: null, error: error.message });
+        if (canPublish()) setResult(previous => previous.error === error.message && previous.data === null
+          ? previous : { data: null, error: error.message });
+        else nextPoll = 250;
       } finally {
-        if (!cancelled) timer = setTimeout(poll, interval);
+        controller = undefined;
+        if (!cancelled) timer = setTimeout(poll, nextPoll);
       }
     }
 
@@ -70,6 +97,7 @@ export function useFeed(path, active, interval, canUpdate) {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller?.abort();
     };
   }, [active, canUpdate, interval, path, revision]);
 

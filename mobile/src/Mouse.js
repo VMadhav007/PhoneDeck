@@ -215,7 +215,7 @@ export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
           style={[local.pad, { width: padWidth, height: padHeight,
             backgroundColor: colors.panelRaised, borderColor: colors.signal },
             !token && local.disabled]}>
-          <PixelGrid id="mouse-dots" color={colors.muted} spacing={16} radius={1.2}
+          <PixelGrid texture="trackpad" color={colors.muted}
             style={[local.dots, touching && local.touching]} />
           <View pointerEvents="none" importantForAccessibility="no-hide-descendants"
             style={[local.clickArea, { borderColor: colors.line }]}>

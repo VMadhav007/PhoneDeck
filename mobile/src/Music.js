@@ -125,7 +125,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
       <PixelView style={local.shell}>
         <PixelView style={local.displayFrame}>
           <PixelView style={local.display}>
-            <PixelGrid id="recorder-dots" color={recorder.glassDots} spacing={3} radius={0.48}
+            <PixelGrid color={recorder.glassDots}
               style={local.displayTexture} />
             <View style={styles.split}>
               <Text style={[local.readout, local.source]} numberOfLines={1}>{player.source || 'PC playback'}</Text>
@@ -155,7 +155,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
             </View>
             {problem ? <Text style={local.error} accessibilityLiveRegion="polite">{problem}</Text> : null}
           </PixelView>
-          <PixelGrid id="recorder-grille" color={recorder.track} spacing={3} radius={0.7} style={local.grille} />
+          <PixelGrid texture="grille" color={recorder.track} style={local.grille} />
         </PixelView>
 
         <View style={local.controls}>

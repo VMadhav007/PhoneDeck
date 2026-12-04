@@ -1,4 +1,4 @@
-"""Render the bundled, seamless Gotham rooftop loop with Pillow and FFmpeg."""
+"""Render a seamless Gotham rooftop loop with Pillow and FFmpeg."""
 import math
 import random
 import subprocess

@@ -136,7 +136,7 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
                   style={({ pressed, focused }) => [styles.dockTile, local.dockShortcut, {
                     width: tileWidth, height: rowHeight,
                   }, (pressed || focused) && local.dockShortcutPressed, enabled && local.dockRadioOn]}>
-                  <DotTexture id={`dock-dots-${index}-${column}`} color={enabled ? colors.ink + '40' : dockDisplay.panelRaised} />
+                  <DotTexture color={enabled ? colors.ink + '40' : dockDisplay.panelRaised} />
                   <Icon name={shortcutIcons.get(label) || 'grid'} size={Math.min(36, Math.max(14, rowHeight - 36))}
                     color={!available && !hasOptions ? dockDisplay.outline : brandColor ?? iconColor} />
                   <Text numberOfLines={1}
@@ -327,11 +327,8 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
   const activeSort = hasCurrentRam ? sort : 'cpu';
   const formatRam = useCallback(({ ram, ramComplete }) =>
     processMemory(hasCurrentRam ? ram : null, ramComplete === false), [hasCurrentRam]);
-  const rankings = useMemo(() => {
-    const groups = data?.groups || [];
-    return { cpu: rankProcesses(groups, 'cpu', columns), ram: rankProcesses(groups, 'ram', columns) };
-  }, [data, columns]);
-  const { rows, peak } = rankings[activeSort];
+  const { rows, peak } = useMemo(() =>
+    rankProcesses(data?.groups ?? [], activeSort, columns), [data, activeSort, columns]);
   const group = data?.groups.find(item => item.name === selected);
   const eligible = group?.members.filter(row => row.endable) || [];
   useEffect(() => {

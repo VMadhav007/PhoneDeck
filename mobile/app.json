@@ -11,6 +11,7 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.vmadhav007.phonedeck",
+      "permissions": ["android.permission.ACCESS_LOCAL_NETWORK"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/phonedeck-adaptive-foreground.png",
         "backgroundColor": "#F5F4EF"

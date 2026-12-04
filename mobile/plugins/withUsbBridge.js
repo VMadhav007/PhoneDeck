@@ -4,10 +4,7 @@ const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/c
 
 const networkConfig = `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <base-config cleartextTrafficPermitted="false" />
-  <domain-config cleartextTrafficPermitted="true">
-    <domain includeSubdomains="false">127.0.0.1</domain>
-  </domain-config>
+  <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
 `;
 

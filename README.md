@@ -37,6 +37,19 @@ python3 phonedeck.py
 
 Leave the bridge running and open PhoneDeck from the phone's launcher. With Android Platform Tools (`adb`) installed on the PC, the bridge automatically sets up the USB connection and restores it a few seconds after you replug the cable. If it does not connect, check that `adb devices` shows one USB phone as `device`. Keep the bridge on port 8765 for this APK configuration.
 
+### Connect over Wi-Fi
+
+Install an APK built from this version. Put the phone and PC on the same local network, then run these commands from the repository root.
+
+```sh
+ip -br -4 address
+python3 phonedeck.py --wifi 192.168.1.42
+```
+
+Replace the example address with the PC's LAN IPv4 address. On the phone, tap the Wi-Fi icon in the bottom dock to open **Desktop connection**. Enter the address and pairing key printed by the bridge, then tap **Connect over Wi-Fi**. Allow local network access if Android asks. The bridge issues a fresh key on every restart. Choose **Use USB** to switch back.
+
+Wi-Fi uses unencrypted HTTP for the desktop controls, so use it on a trusted network. Enter passwords for new desktop Wi-Fi networks over USB. If a PC firewall blocks the connection, allow TCP port 8765 from your local network.
+
 ## Develop on Android over USB
 
 Use Node.js 22.13 or later from the Node 22 LTS line, Python 3, and Android Platform Tools (`adb`) on the PC. Install [Expo Go for SDK 58](https://expo.dev/go) on the phone. Enable USB debugging, connect with a data cable, and accept the phone's USB debugging prompt. Run these commands from the repository root in your Linux desktop session:
@@ -62,9 +75,11 @@ Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires 
 
 PhoneDeck opens fullscreen in landscape and keeps the phone screen awake while the app is in the foreground. Swipe left or right to change views. Swipe down on the navigation dock to hide it. Swipe up from the bottom of the app or tap the handle to bring it back. Swipe from the Android system navigation edge to reveal the system buttons temporarily.
 
-PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. The Clock view can hide its controls. Tap the clock face to show them again.
+PhoneDeck starts in OLED dark mode. Tap the sun or moon in the navigation dock to change the theme. The app remembers your choice. To use your own background, open **Background settings** in the navigation dock and tap **Add art**. Choose a JPG, PNG, GIF, WebP, or MP4 file from your phone. The Clock view can hide its controls. Tap the clock face to show them again.
 
 Use the Clock toolbar to switch between Time, Stopwatch, Alarm, and Pomodoro. The settings button opens controls for the selected mode. Enable device notifications for alarm and Pomodoro reminders while PhoneDeck is in the background.
+
+Open **Media** in the navigation dock and tap **Media library** to choose from your saved files. Use **Add media** to import a JPG, PNG, GIF, WebP, or MP4, or **Remove** to delete a file from the library. GIFs and videos loop, still images stay on screen, and PhoneDeck remembers the selection. Tap **Fullscreen** to expand the preview, then tap the media or press Android Back to return to the compact panel.
 
 The App Dock shows three rows at a time. Swipe vertically to reach additional rows. Tap Wi-Fi or Bluetooth to toggle the desktop radio. Long-press Wi-Fi to choose a network, Bluetooth to choose a device, or Mute to choose the desktop’s audio output. You can enter a Wi-Fi password on the phone. Networks with enterprise settings and Bluetooth devices that require pairing confirmation may need a step on the PC. The Wi-Fi and Bluetooth pickers also have a Desktop settings button. Crunchyroll and JioHotstar open in the desktop’s default browser.
 
