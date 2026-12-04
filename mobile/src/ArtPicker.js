@@ -1,11 +1,43 @@
-import React, { useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
+import { getThumbnailAsync } from 'expo-video-thumbnails';
 import { Button, Icon, useTheme } from './ui';
+
+function ArtPreview({ option, height }) {
+  const { colors } = useTheme();
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [thumbnail, setThumbnail] = useState(null);
+  const source = (posterFailed ? null : option.poster) || thumbnail;
+
+  useEffect(() => {
+    if (!option.video || (option.poster && !posterFailed)) return;
+    let mounted = true;
+    getThumbnailAsync(option.video, { time: 500, quality: 0.65 })
+      .then(({ uri }) => {
+        if (mounted) setThumbnail({ uri });
+      }).catch(() => {});
+    return () => { mounted = false; };
+  }, [option.poster, option.video, posterFailed]);
+
+  return <View style={[local.preview, { height, backgroundColor: colors.panelRaised }]}>
+    {source
+      ? <Image source={source} style={local.image} contentFit="contain" autoplay={false}
+        onError={() => {
+          if (source === thumbnail) setThumbnail(null);
+          else setPosterFailed(true);
+        }} />
+      : <Icon name={option.video ? 'play' : 'file-text'} color={colors.muted} />}
+  </View>;
+}
 
 export default function ArtPicker({ title = 'Background', addLabel = 'Add art',
   emptyText = 'Add art to choose a background.', options, selected, onSelect, onClose, reduceMotion, onAdd, onDelete }) {
   const { colors, styles } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const dialogWidth = Math.min(640, width - 32);
+  const tileWidth = Math.floor((dialogWidth - 32 - 16) / 3);
+  const previewHeight = Math.round((tileWidth - 4) * 9 / 16);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   async function edit(action) {
@@ -34,32 +66,28 @@ export default function ArtPicker({ title = 'Background', addLabel = 'Add art',
     statusBarTranslucent navigationBarTranslucent>
     <View style={local.overlay}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-      <View accessibilityViewIsModal style={[styles.card, local.dialog]}>
+      <View accessibilityViewIsModal style={[styles.card, { width: dialogWidth, height: Math.min(height - 32, 420) }]}>
         <View style={styles.split}>
           <Text accessibilityRole="header" style={styles.subheading}>{title}</Text>
           <View style={styles.row}><Button label={busy ? 'Working…' : addLabel} disabled={busy} onPress={() => edit(onAdd)} />
           <Button label={'Close ' + title.toLowerCase() + ' settings'} icon="x" iconOnly disabled={busy} onPress={close} /></View>
         </View>
-        <ScrollView contentContainerStyle={local.grid}>
-          {options.length === 0 && <Text style={styles.label}>{emptyText}</Text>}
-          {options.map(option => <View key={option.id} style={[local.tile,
-            { borderColor: selected?.id === option.id ? colors.signal : colors.line }]}>
+        <FlatList data={options} keyExtractor={option => option.id} numColumns={3} initialNumToRender={6}
+          style={local.list} windowSize={3} removeClippedSubviews={false}
+          contentContainerStyle={local.grid} columnWrapperStyle={local.gridRow}
+          ListEmptyComponent={<Text style={styles.label}>{emptyText}</Text>}
+          renderItem={({ item: option }) => <View style={[local.tile,
+            { width: tileWidth, borderColor: selected?.id === option.id ? colors.signal : colors.line }]}>
             <Pressable disabled={busy} accessibilityRole="radio"
-            accessibilityLabel={option.name} accessibilityState={{ checked: selected?.id === option.id }}
-            onPress={() => edit(() => onSelect(option))}>
-            {option.poster
-              ? <Image source={option.poster} style={local.preview} contentFit="cover" autoplay={false} />
-              : <View style={[local.preview, local.videoPreview, { backgroundColor: colors.panelRaised }]}>
-                <Icon name="play" color={colors.muted} />
-              </View>}
-            <Text style={[styles.label, local.label]}>{option.name}</Text>
-          </Pressable>
+              accessibilityLabel={option.name} accessibilityState={{ checked: selected?.id === option.id }}
+              onPress={() => edit(() => onSelect(option))}>
+              <ArtPreview option={option} height={previewHeight} />
+            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + option.name}
               disabled={busy} onPress={() => confirmDelete(option)} style={local.remove}>
               <Text style={[styles.caption, { color: colors.danger }]}>Remove</Text>
             </Pressable>
-          </View>)}
-        </ScrollView>
+          </View>} />
       </View>
     </View>
   </Modal>;
@@ -67,11 +95,11 @@ export default function ArtPicker({ title = 'Background', addLabel = 'Add art',
 
 const local = StyleSheet.create({
   overlay: { flex: 1, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.65)' },
-  dialog: { width: '100%', maxWidth: 640, maxHeight: '100%', flexShrink: 1 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { width: '30%', minWidth: 100, flexGrow: 0, borderWidth: 2 },
-  preview: { width: '100%', aspectRatio: 3 },
-  videoPreview: { alignItems: 'center', justifyContent: 'center' },
+  list: { flex: 1 },
+  grid: { gap: 8 },
+  gridRow: { gap: 8 },
+  tile: { borderWidth: 2 },
+  preview: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+  image: { width: '100%', height: '100%' },
   remove: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 5 },
-  label: { padding: 5, fontSize: 13 },
 });

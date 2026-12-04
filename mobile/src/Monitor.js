@@ -76,20 +76,15 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
         short && local.shortContent]}
         pointerEvents={showLoader ? 'none' : 'auto'}
         importantForAccessibility={showLoader ? 'no-hide-descendants' : 'auto'}>
-        <View style={styles.split}>
-          <Text accessibilityRole="header" style={[pageStyles.heading, local.heading]}>Monitor</Text>
-          <View style={local.headerSide}>
-            {!!status && (
-              <Text accessibilityLiveRegion="polite" numberOfLines={2}
-                accessibilityRole={problem ? 'button' : undefined}
-                accessibilityHint={problem ? 'Show the full error' : undefined}
-                onPress={problem ? () => Alert.alert('Monitor', problem) : undefined}
-                style={[problem ? pageStyles.error : pageStyles.caption, local.status]}>
-                {status}
-              </Text>
-            )}
-          </View>
-        </View>
+        {!!status && (
+          <Text accessibilityLiveRegion="polite" numberOfLines={2}
+            accessibilityRole={problem ? 'button' : undefined}
+            accessibilityHint={problem ? 'Show the full error' : undefined}
+            onPress={problem ? () => Alert.alert('Monitor', problem) : undefined}
+            style={[problem ? pageStyles.error : pageStyles.caption, local.status]}>
+            {status}
+          </Text>
+        )}
         <ThemeContext.Provider value={themes.dark}>
           <View style={local.modeGrid}>
             {rows.map(row => (
@@ -177,8 +172,6 @@ const local = StyleSheet.create({
   content: { maxWidth: 920, paddingTop: 12, paddingBottom: 60, gap: 8 },
   compactContent: { paddingHorizontal: 12 },
   shortContent: { paddingTop: 4, gap: 6 },
-  headerSide: { flex: 1, minWidth: 0 },
-  heading: { fontSize: 32, lineHeight: 36 },
   status: { textAlign: 'right', fontSize: 13 },
   modeGrid: { gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8 },

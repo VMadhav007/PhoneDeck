@@ -15,7 +15,7 @@ const untilNextFrame = lastSent => Math.max(0, frameMs - (performance.now() - la
 export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
   const { colors, styles } = useTheme();
   const { contentWidth, height } = useDeckLayout();
-  const padWidth = Math.max(96, Math.min(620, contentWidth - 40, (height - 116) * padAspectRatio));
+  const padWidth = Math.max(96, Math.min(620, contentWidth - 40, (height - 76) * padAspectRatio));
   const padHeight = padWidth / padAspectRatio;
   const connection = useFeed('/connection', active, 2500, canUpdate);
   const token = connection.data?.mouse === null && active ? connection.data.token : null;
@@ -187,15 +187,12 @@ export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
 
   return (
     <View style={[styles.frame, styles.content, local.frame]}>
-      <View style={styles.split}>
-        <Text accessibilityRole="header" style={[styles.heading, local.title]}>Mouse</Text>
-        {(status || !token) && (
-          <Text accessibilityLiveRegion="polite" numberOfLines={2}
-            style={[status ? styles.error : styles.caption, local.status]}>
-            {status || 'Connecting to desktop…'}
-          </Text>
-        )}
-      </View>
+      {(status || !token) && (
+        <Text accessibilityLiveRegion="polite" numberOfLines={2}
+          style={[status ? styles.error : styles.caption, local.status]}>
+          {status || 'Connecting to desktop…'}
+        </Text>
+      )}
       <View style={local.controls}>
         <View accessible accessibilityRole="button" accessibilityLabel="Touchpad"
           accessibilityHint="Drag to move. Tap to click, tap the lower-right corner to right-click, or drag with two fingers to scroll."
@@ -228,9 +225,8 @@ export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
 });
 
 const local = StyleSheet.create({
-  frame: { maxWidth: 920, gap: 8, paddingTop: 12, paddingBottom: 60 },
-  title: { fontSize: 32, lineHeight: 36 },
-  status: { flex: 1, fontSize: 13, textAlign: 'right' },
+  frame: { maxWidth: 920, gap: 8, paddingTop: 12, paddingBottom: 12 },
+  status: { fontSize: 13, textAlign: 'right' },
   controls: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pad: { borderRadius: 18, borderWidth: 2, overflow: 'hidden' },
   dots: { ...StyleSheet.absoluteFill, opacity: 0.2 },

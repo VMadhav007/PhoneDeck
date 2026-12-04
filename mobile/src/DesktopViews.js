@@ -94,17 +94,12 @@ export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
 
   return (
     <View style={[styles.frame, styles.content, local.column, local.dockContent]}>
-      <View style={[local.dockHeader, compact && local.dockHeaderLandscape]}>
-        <Text accessibilityRole="header" style={[styles.heading, compact && local.compactHeading]}>
-          App Dock
-        </Text>
-        <View style={local.connection}>
-          <View style={[local.statusDot, {
-            backgroundColor: feedbackError ? colors.danger : connection.data ? colors.success : colors.muted,
-          }]} />
-          <Text accessibilityLiveRegion="polite" numberOfLines={1}
-            style={[local.dockStatus, feedbackError && local.dockError]}>{feedback}</Text>
-        </View>
+      <View style={local.connection}>
+        <View style={[local.statusDot, {
+          backgroundColor: feedbackError ? colors.danger : connection.data ? colors.success : colors.muted,
+        }]} />
+        <Text accessibilityLiveRegion="polite" numberOfLines={1}
+          style={[local.dockStatus, feedbackError && local.dockError]}>{feedback}</Text>
       </View>
       <ScrollView style={local.dockViewport}
         onLayout={({ nativeEvent: { layout: { height } } }) => setViewportHeight(height)}
@@ -180,23 +175,25 @@ function processMemory(n, partial) {
 
 function Metric({ title, icon, value, detail, samples = [], max, bars, stack }) {
   const { mode, colors, styles } = useTheme();
+  const { height, fontScale } = useDeckLayout();
+  const compact = height < 300 && fontScale <= 1.2;
   const local = viewStyles[mode];
   const scale = max || Math.max(1, ...samples);
   const [, number, suffix] = value.match(/^(\d+(?:\.\d+)?)(.*)$/) || [];
   const description = detail.filter(Boolean).join(' · ');
   return (
-    <PixelView style={[local.metric, stack && local.metricStack]}>
+    <PixelView style={[local.metric, compact && local.metricCompact, stack && local.metricStack]}>
       <View style={local.metricHeader}>
-        <Icon name={icon} size={24} color={colors.signal} />
+        <Icon name={icon} size={compact ? 18 : 24} color={colors.signal} />
         <Text accessibilityRole="header" style={[styles.caption, local.metricHeading]}>{title}</Text>
       </View>
-      <View style={local.metricMain}>
+      <View style={[local.metricMain, compact && local.metricMainCompact]}>
         <View style={local.metricReading} accessible accessibilityLabel={value === '—' ? 'Awaiting reading' : value}>
-          <Text style={[local.metricValue, !number && local.emptyMetricValue]}
+          <Text style={[local.metricValue, compact && local.metricValueCompact, !number && local.emptyMetricValue]}
             adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.65}>{number || value}</Text>
           {suffix ? <Text style={local.metricUnit} numberOfLines={1}>{suffix.trim()}</Text> : null}
         </View>
-        <View style={local.metricPlot} importantForAccessibility="no-hide-descendants">
+        <View style={[local.metricPlot, compact && local.metricMainCompact]} importantForAccessibility="no-hide-descendants">
           <DotHistory samples={samples} max={scale} bars={bars} />
         </View>
       </View>
@@ -222,11 +219,12 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
     ])));
   }, [data, memoryLoad]);
 
-  const { contentWidth, fontScale } = useDeckLayout();
+  const { contentWidth, fontScale, height } = useDeckLayout();
   const stack = contentWidth < 440 || fontScale >= 1.35;
+  const compact = height < 300 && fontScale <= 1.2;
   return (
-    <ScrollView style={local.fill} contentContainerStyle={[styles.content, local.column, local.compactContent]}>
-      <Text accessibilityRole="header" style={[styles.heading, local.compactHeading]}>PC Metrics</Text>
+    <ScrollView nestedScrollEnabled style={local.fill}
+      contentContainerStyle={[styles.content, local.column, local.compactContent, compact && local.metricsContentCompact]}>
       <Message error>{error}</Message>
       <View style={[local.metricsGrid, stack && local.metricsStack]}>
         <Metric stack={stack} title="CPU load" icon="cpu" value={units(m.cpu, '%')} bars
@@ -397,7 +395,6 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
     <View style={[styles.frame, local.column]}>
       <View style={local.processToolbar}>
         <View style={local.processHeading}>
-          <Text accessibilityRole="header" style={[styles.heading, local.compactHeading]}>Processes</Text>
           <Text style={[local.processSummary, error && local.processSummaryError]}>
             {error ? 'Readings unavailable' : summary}
           </Text>
@@ -410,7 +407,7 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
         </View>
       </View>
       <View style={local.fill}>
-        <FlatList ref={processList} data={rows} keyExtractor={item => item.rank}
+        <FlatList nestedScrollEnabled ref={processList} data={rows} keyExtractor={item => item.rank}
           contentContainerStyle={local.processGrid}
           importantForAccessibility={switchingSort ? 'no-hide-descendants' : 'auto'}
           windowSize={7} onScrollBeginDrag={deferRefresh} onScroll={deferRefresh} scrollEventThrottle={64}
@@ -470,11 +467,9 @@ function makeViewStyles({ colors, styles }) {
     compactHeading: { fontSize: 32, lineHeight: 36 },
     metricHeading: { fontFamily: fonts.pixel },
     dockContent: { paddingTop: 12, paddingBottom: 60, gap: 8 },
-    dockHeader: { gap: 8 },
-    dockHeaderLandscape: { ...styles.split },
     dockStatus: { ...styles.caption, fontFamily: fonts.body, letterSpacing: 0.45, flexShrink: 1 },
     dockError: { color: colors.danger },
-    connection: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0, flexShrink: 1 },
+    connection: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, minWidth: 0 },
     dockViewport: { flex: 1, maxHeight: 352 },
     dockGrid: { gap: dockGap },
     dockRow: { flexDirection: 'row', gap: dockGap },
@@ -487,13 +482,17 @@ function makeViewStyles({ colors, styles }) {
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     metricsStack: { alignItems: 'stretch', flexDirection: 'column' },
+    metricsContentCompact: { padding: 10, gap: 6 },
     metric: { ...styles.card, width: '46%', flexGrow: 1, minWidth: 0, minHeight: 126, gap: 5, padding: 12 },
+    metricCompact: { minHeight: 94, gap: 2, padding: 8 },
     metricStack: { width: '100%', flexGrow: 0 },
     metricHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     metricMain: { flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: 8 },
+    metricMainCompact: { height: 38, minHeight: 38 },
     metricReading: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
     metricValue: { color: colors.text, fontFamily: fonts.display, fontSize: 40, flexShrink: 1,
       letterSpacing: -1, includeFontPadding: false },
+    metricValueCompact: { fontSize: 31 },
     emptyMetricValue: { fontFamily: fonts.mono, fontSize: 22 },
     metricUnit: { ...styles.caption, letterSpacing: 0 },
     metricDetail: { ...styles.muted, fontSize: 13 },
@@ -508,7 +507,7 @@ function makeViewStyles({ colors, styles }) {
     sortButton: { minHeight: 48, minWidth: 60, paddingTop: 4, paddingBottom: 7, gap: 2 },
     sortLabel: { fontFamily: fonts.mono },
     sortIndicator: { position: 'absolute', bottom: 2, left: 0, right: 0 },
-    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 62, gap: 8 },
+    processGrid: { paddingHorizontal: processGridPadding, paddingBottom: 12, gap: 8 },
     processSortLoader: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center',
       backgroundColor: colors.background },
     processGridRow: { flexDirection: 'row', gap: 8 },

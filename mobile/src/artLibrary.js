@@ -36,12 +36,27 @@ async function saveVideoPoster(uri, id) {
   }
 }
 
+export function eraseCopies(items) {
+  return Promise.allSettled(items.map(item => eraseCopy(item.id)));
+}
+
 export async function pickArt({ createPoster = true } = {}) {
   const result = await Picker.getDocumentAsync({
-    type: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4'], copyToCacheDirectory: false,
+    type: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4'],
+    multiple: true, copyToCacheDirectory: false,
   });
-  if (result.canceled) return null;
-  const asset = result.assets[0];
+  if (result.canceled) return [];
+  const items = [];
+  try {
+    for (const asset of result.assets) items.push(await importArt(asset, createPoster));
+    return items;
+  } catch (error) {
+    await eraseCopies(items);
+    throw error;
+  }
+}
+
+async function importArt(asset, createPoster) {
   const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4' };
   const ext = formats[asset.mimeType] ?? asset.name.split('.').pop().toLowerCase();
   const id = 'art-' + Date.now() + '-' + Math.random().toString(36).slice(2);

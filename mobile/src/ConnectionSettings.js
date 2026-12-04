@@ -1,18 +1,23 @@
 import React, { useState } from 'react';
-import { Modal, PermissionsAndroid, Platform, ScrollView, Text } from 'react-native';
+import { Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkWifiConnection, setWifiConnection, wifiConnection } from './bridge';
+import { PixelView } from './PixelBorder';
 import { Button, Message, PixelInput, useTheme } from './ui';
 
 export const connectionStorageKey = 'desktopWifiConnection';
 
-export default function ConnectionSettings({ onClose, onChange }) {
+export default function ConnectionSettings({ onClose, onChange, reduceMotion }) {
   const { styles, colors } = useTheme();
   const [address, setAddress] = useState(wifiConnection()?.address ?? '');
   const [key, setKey] = useState(wifiConnection()?.key ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  function dismiss() {
+    if (!busy) onClose();
+  }
 
   async function select(useWifi) {
     const [host, port = '8765', ...extra] = address.trim().split(':');
@@ -53,21 +58,40 @@ export default function ConnectionSettings({ onClose, onChange }) {
   }
 
   return (
-    <Modal visible onRequestClose={busy ? undefined : onClose} supportedOrientations={['landscape']}>
-      <SafeAreaView style={styles.app}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 12 }}>
-          <Text accessibilityRole="header" style={styles.heading}>Desktop connection</Text>
-          <Text style={styles.label}>Use the address and key printed by the PC. Both devices must be on the same trusted network.</Text>
-          <PixelInput accessibilityLabel="PC address and port" placeholder="192.168.1.20:8765"
-            placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} value={address} onChangeText={setAddress} />
-          <PixelInput accessibilityLabel="Wi-Fi pairing key" placeholder="Wi-Fi pairing key"
-            placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry value={key} onChangeText={setKey} />
-          <Message error>{error}</Message>
-          <Button label={busy ? 'Connecting…' : 'Connect over Wi-Fi'} disabled={busy} onPress={() => select(true)} />
-          <Button label="Use USB" disabled={busy} onPress={() => select(false)} />
-          <Button label="Close" disabled={busy} onPress={onClose} />
-        </ScrollView>
+    <Modal transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={dismiss}
+      statusBarTranslucent navigationBarTranslucent supportedOrientations={['landscape']}>
+      <SafeAreaView style={local.overlay}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <PixelView accessibilityViewIsModal style={[styles.card, local.dialog]}>
+          <View style={styles.split}>
+            <Text accessibilityRole="header" style={styles.subheading}>Desktop connection</Text>
+            <Button label="Close desktop connection" icon="x" iconOnly disabled={busy} onPress={dismiss}
+              style={local.close} />
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" style={local.scroll} contentContainerStyle={local.form}>
+            <Text style={styles.muted}>Enter the address and pairing key shown by the desktop bridge.</Text>
+            <PixelInput accessibilityLabel="PC address and port" placeholder="192.168.1.20:8765"
+              placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} value={address} onChangeText={setAddress} />
+            <PixelInput accessibilityLabel="Wi-Fi pairing key" placeholder="Wi-Fi pairing key"
+              placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry value={key} onChangeText={setKey} />
+            <Message error>{error}</Message>
+            <View style={[styles.row, local.actions]}>
+              <Button label="Use USB" disabled={busy} onPress={() => select(false)} />
+              <Button label={busy ? 'Connecting…' : 'Connect over Wi-Fi'} accent disabled={busy} onPress={() => select(true)} />
+            </View>
+          </ScrollView>
+        </PixelView>
       </SafeAreaView>
     </Modal>
   );
 }
+
+const local = StyleSheet.create({
+  overlay: { flex: 1, padding: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.65)' },
+  dialog: { width: '100%', maxWidth: 384, maxHeight: '100%', flexShrink: 1, padding: 12, gap: 8 },
+  close: { minWidth: 44, minHeight: 44, padding: 6 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  form: { gap: 8 },
+  actions: { justifyContent: 'flex-end' },
+});

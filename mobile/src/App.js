@@ -1,37 +1,37 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useAnimatedValue, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, I18nManager, Keyboard, PanResponder, Pressable, StatusBar, StyleSheet, Text, View, useAnimatedValue, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { useKeepAwake } from 'expo-keep-awake';
 import { addVisibilityListener, setVisibilityAsync } from 'expo-navigation-bar';
 import PagerView from 'react-native-pager-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Dock, Metrics, Processes } from './DesktopViews';
+import { Dock } from './DesktopViews';
 import Clock from './Clock';
 import ConnectionSettings, { connectionStorageKey } from './ConnectionSettings';
 import { setWifiConnection } from './bridge';
 import ArtPicker from './ArtPicker';
-import { choices, emptyLibrary, eraseCopy, pickArt, plain } from './artLibrary';
+import { choices, emptyLibrary, eraseCopies, eraseCopy, pickArt, plain } from './artLibrary';
 import KnightBackground from './KnightBackground';
 import MediaDock from './MediaDock';
+import MetricsDeck from './MetricsDeck';
 import Music from './Music';
 import Monitor from './Monitor';
-import Mouse from './Mouse';
 import { PixelView } from './PixelBorder';
 import { Button, DeckLayoutContext, fonts, Icon, PixelUnderline, ThemeContext, themes, useTheme } from './ui';
 
 const pages = [
   { label: 'Dock', icon: 'grid' },
   { label: 'Music', icon: 'music' },
-  { label: 'Metrics', icon: 'activity' },
-  { label: 'Processes', icon: 'list' },
-  { label: 'Monitor', icon: 'monitor' },
-  { label: 'Mouse', icon: 'mouse' },
   { label: 'Clock', icon: 'clock' },
   { label: 'Media', icon: 'play' },
+  { label: 'Monitor', icon: 'monitor' },
+  { label: 'Metrics', icon: 'activity' },
 ];
-const clockPage = pages.length - 2;
-const mediaPage = pages.length - 1;
+const clockPage = 2;
+const mediaPage = 3;
+const monitorPage = 4;
+const metricsPage = 5;
 const appearanceKey = 'appearance';
 const dockBottom = 8;
 const clockGripHeight = 18;
@@ -109,6 +109,11 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const scrollPosition = useAnimatedValue(0);
   const scrollOffset = useAnimatedValue(0);
   const dockPosition = useMemo(() => Animated.add(scrollPosition, scrollOffset), [scrollPosition, scrollOffset]);
+  const pageOpacity = useMemo(() => pages.map((_, index) => dockPosition.interpolate({
+    inputRange: [index - 1, index, index + 1],
+    outputRange: [0.86, 1, 0.86],
+    extrapolate: 'clamp',
+  })), [dockPosition]);
   const onPageScroll = useMemo(() => Animated.event(
     [{ nativeEvent: { position: scrollPosition, offset: scrollOffset } }],
     { useNativeDriver: true },
@@ -207,16 +212,15 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const screens = [
     <Dock active={foreground && page === 0} canUpdate={canUpdate} reduceMotion={reduceMotion} />,
     <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
-    <Metrics active={foreground && page === 2} canUpdate={canUpdate} />,
-    <Processes active={foreground && page === 3} canUpdate={canUpdate} canOpen={canOpenProcess} reduceMotion={reduceMotion} />,
-    <Monitor active={foreground && page === 4} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled}
-      reduceMotion={reduceMotion} />,
-    <Mouse active={foreground && page === 5} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Clock bottomInset={clockGripHeight}
       foreground={foreground} visible={page === clockPage} canUpdate={canUpdate}
       hideControls={hideClockControls} setHideControls={setHideClockControls} setSwipeEnabled={setSwipeEnabled} />,
     <MediaDock active={foreground && page === mediaPage} fullscreen={mediaFullscreen}
       setFullscreen={setHideMediaControls} reduceMotion={reduceMotion} />,
+    <Monitor active={foreground && page === monitorPage} canUpdate={canUpdate}
+      setSwipeEnabled={setSwipeEnabled} reduceMotion={reduceMotion} />,
+    <MetricsDeck active={foreground && page === metricsPage} canUpdate={canUpdate} canOpen={canOpenProcess}
+      reduceMotion={reduceMotion} setSwipeEnabled={setSwipeEnabled} />,
   ];
 
   return (
@@ -226,24 +230,29 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
       {foreground && <KeepAwake />}
       <View style={local.body} onLayout={onBodyLayout}>
         <AnimatedPagerView ref={pager} style={local.pager} initialPage={0} overScrollMode="never"
-          onPageScroll={reduceMotion ? undefined : onPageScroll}
-          offscreenPageLimit={1} onPageSelected={onPageSelected} onPageScrollStateChanged={onPageScrollStateChanged}>
+          onPageScroll={onPageScroll}
+          offscreenPageLimit={2} onPageSelected={onPageSelected} onPageScrollStateChanged={onPageScrollStateChanged}>
           {screens.map((screen, index) => (
             <View key={pages[index].label} collapsable={false} style={local.page}
               pointerEvents={index === page ? 'auto' : 'none'}
               importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}>
               <ThemeContext.Provider value={index === page ? theme : offscreenTheme}>
-                <DeckLayoutContext.Provider value={layout}><React.Fragment key={index >= clockPage ? 0 : connectionRevision}>{screen}</React.Fragment></DeckLayoutContext.Provider>
+                <DeckLayoutContext.Provider value={layout}>
+                  <Animated.View key={index === clockPage || index === mediaPage ? 0 : connectionRevision}
+                    style={[local.pager, !reduceMotion && !fullscreen && { opacity: pageOpacity[index] }]}>
+                    {screen}
+                  </Animated.View>
+                </DeckLayoutContext.Provider>
               </ThemeContext.Provider>
             </View>
           ))}
         </AnimatedPagerView>
         <NavigationDock clockToolbar={page === clockPage && !hideClockControls}
           page={page} position={dockPosition} visible={navigationVisible}
-          compact={contentWidth < 480 || fontScale > 1.2} reduceMotion={reduceMotion}
+          compact={contentWidth < 430 || fontScale > 1.2} reduceMotion={reduceMotion}
           clean={fullscreen} reveal={showNavigation} hide={hideNavigation}
           navigate={navigate} onToggleMode={switchTheme} onSettings={openSettings} onConnection={openConnection} />
-        {connectionOpen && <ConnectionSettings onClose={() => setConnectionOpen(false)}
+        {connectionOpen && <ConnectionSettings onClose={() => setConnectionOpen(false)} reduceMotion={reduceMotion}
           onChange={() => setConnectionRevision(value => value + 1)} />}
         {settingsOpen && <ArtPicker options={options} onAdd={onAdd} onDelete={onDelete} selected={background} reduceMotion={reduceMotion}
           onClose={() => { setSettingsOpen(false); showNavigation(); }}
@@ -257,7 +266,11 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
   const { mode, colors, styles } = useTheme();
   const [tabWidth, setTabWidth] = useState(0);
   const [dockHeight, setDockHeight] = useState(48);
+  const [menuOpen, setMenuOpen] = useState(false);
   const visibility = useAnimatedValue(visible ? 1 : 0);
+  const menuProgress = useAnimatedValue(0);
+  const menuOffset = useMemo(() => menuProgress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }),
+    [menuProgress]);
   const translateY = useMemo(() => visibility.interpolate({
     inputRange: [0, 1], outputRange: [dockHeight + dockBottom, 0],
   }), [dockHeight, visibility]);
@@ -278,6 +291,35 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
     transition.start();
     return () => transition.stop();
   }, [reduceMotion, visibility, visible]);
+
+  useEffect(() => {
+    if (!visible) setMenuOpen(false);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!menuOpen || !visible) {
+      menuProgress.setValue(0);
+      return;
+    }
+    if (reduceMotion) menuProgress.setValue(1);
+    const transition = reduceMotion ? null : Animated.timing(menuProgress, {
+      toValue: 1, duration: 150, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    });
+    transition?.start();
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setMenuOpen(false);
+      return true;
+    });
+    return () => {
+      transition?.stop();
+      back.remove();
+    };
+  }, [menuOpen, menuProgress, reduceMotion, visible]);
+
+  function runMenuAction(action) {
+    setMenuOpen(false);
+    action();
+  }
 
   const swipe = useMemo(() => {
     let capturedX = 0;
@@ -302,6 +344,8 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
 
   return (
     <>
+      {visible && menuOpen && <Pressable accessible={false} style={StyleSheet.absoluteFill}
+        onPress={() => setMenuOpen(false)} />}
       <Animated.View pointerEvents={visible ? 'box-none' : 'none'}
         style={[local.dockPosition, { transform: [{ translateY }] }]}
         onLayout={({ nativeEvent: { layout: { height } } }) => setDockHeight(height)}
@@ -324,7 +368,7 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
               return (
                 <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
                   accessibilityState={{ selected }} onFocus={reveal}
-                  onPress={() => { navigate(index); reveal(); }}
+                  onPress={() => runMenuAction(() => { navigate(index); reveal(); })}
                   style={({ pressed, focused }) => [local.tab,
                     (pressed || focused) && local.tabFeedback]}>
                   <Icon name={icon} size={20} color={colors.text} />
@@ -333,14 +377,30 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
               );
             })}
           </View>
-          <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            icon={mode === 'dark' ? 'sun' : 'moon'} iconOnly onPress={() => { onToggleMode(); reveal(); }}
-            style={[local.modeButton, { borderColor: colors.line }]} />
-          <Button label="Desktop connection" icon="wifi" iconOnly onPress={onConnection} style={local.modeButton} />
-          <Button label="Background settings" icon="sliders" iconOnly onPress={onSettings}
-            style={[local.modeButton, local.settingsButton]} />
+          <Pressable accessibilityRole="button" accessibilityLabel="More settings"
+            accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(open => !open)}
+            style={({ pressed, focused }) => [local.moreButton, { borderColor: colors.line },
+              (pressed || focused) && local.tabFeedback]}>
+            <Icon name="more" size={22} color={menuOpen ? colors.signal : colors.text} />
+          </Pressable>
         </PixelView>
       </Animated.View>
+      {visible && menuOpen && (
+        <Animated.View pointerEvents="box-none" style={[local.menuPosition, { bottom: dockBottom + dockHeight + 6 },
+          !reduceMotion && { opacity: menuProgress, transform: [{ translateY: menuOffset }] }]}>
+          <View pointerEvents="box-none" style={local.menuAnchor}>
+            <PixelView accessibilityRole="menu" style={[local.menu, { borderColor: colors.outline, backgroundColor: colors.panel }]}>
+              <Button label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                icon={mode === 'dark' ? 'sun' : 'moon'} role="menuitem" style={local.menuItem}
+                onPress={() => runMenuAction(onToggleMode)} />
+              <Button label="Desktop connection" icon="wifi" role="menuitem" style={local.menuItem}
+                onPress={() => runMenuAction(onConnection)} />
+              <Button label="Background settings" icon="sliders" role="menuitem" style={local.menuItem}
+                onPress={() => runMenuAction(onSettings)} />
+            </PixelView>
+          </View>
+        </Animated.View>
+      )}
       {!visible && (
         <View pointerEvents="box-none" style={[local.revealArea, clockToolbar && local.clockGripArea]} {...swipe.panHandlers}>
           <View collapsable={false} style={[local.revealStrip, clockToolbar && local.clockGripArea]} />
@@ -390,12 +450,12 @@ export default function App() {
   }
 
   async function addArt() {
-    const item = await pickArt();
-    if (!item) return;
+    const items = await pickArt();
+    if (!items.length) return;
     try {
-      await saveLibrary({ ...library, imports: [...library.imports, item] }, item.id);
+      await saveLibrary({ ...library, imports: [...library.imports, ...items] }, items[0].id);
     } catch (error) {
-      await eraseCopy(item.id);
+      await eraseCopies(items);
       throw error;
     }
   }
@@ -440,7 +500,9 @@ const local = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabFeedback: { opacity: 0.65 },
   tabLabel: { fontFamily: fonts.body, fontSize: 10, letterSpacing: 0, textTransform: 'none' },
-  modeButton: { minHeight: 44, minWidth: 44, paddingHorizontal: 6, paddingVertical: 4,
-    backgroundColor: 'transparent', borderWidth: 0, borderStartWidth: 1 },
-  settingsButton: { borderStartWidth: 0 },
+  moreButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderStartWidth: 1 },
+  menuPosition: { position: 'absolute', left: 8, right: 8, alignItems: 'center' },
+  menuAnchor: { width: '100%', maxWidth: 528, alignItems: 'flex-end' },
+  menu: { width: '100%', maxWidth: 236, borderWidth: 1, padding: 4 },
+  menuItem: { minHeight: 44, justifyContent: 'flex-start', borderWidth: 0, backgroundColor: 'transparent' },
 });

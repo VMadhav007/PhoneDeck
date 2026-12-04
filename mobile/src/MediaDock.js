@@ -5,7 +5,7 @@ import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import ArtPicker from './ArtPicker';
-import { choices, emptyLibrary, eraseCopy, pickArt } from './artLibrary';
+import { choices, emptyLibrary, eraseCopies, eraseCopy, pickArt } from './artLibrary';
 import { PixelView } from './PixelBorder';
 import { Button, Message, useTheme } from './ui';
 
@@ -94,17 +94,17 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, redu
   }
 
   async function addMedia() {
-    let item;
+    let items;
     try {
-      item = await pickArt({ createPoster: false });
+      items = await pickArt({ createPoster: false });
     } catch {
       throw new Error('Could not import this file. Choose a JPG, PNG, GIF, WebP, or MP4 and try again.');
     }
-    if (!item) return;
+    if (!items.length) return;
     try {
-      await saveLibrary({ imports: [...library.imports, item], selectedId: item.id });
+      await saveLibrary({ imports: [...library.imports, ...items], selectedId: items[0].id });
     } catch (error) {
-      await eraseCopy(item.id).catch(() => {});
+      await eraseCopies(items);
       throw error;
     }
   }
@@ -124,8 +124,8 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, redu
   return (
     <View style={fullscreen ? local.fullscreen : local.frame}>
       <PixelView style={fullscreen ? local.fullscreen : [styles.card, local.panel]}>
-        {!fullscreen && <Text accessibilityRole="header" numberOfLines={1} style={styles.subheading}>
-          {media?.name ?? 'Media'}
+        {!fullscreen && media && <Text accessibilityRole="header" numberOfLines={1} style={styles.subheading}>
+          {media.name}
         </Text>}
         <Pressable accessible={fullscreen} accessibilityRole={fullscreen ? 'button' : undefined}
           accessibilityLabel={fullscreen ? 'Exit fullscreen' : undefined}
