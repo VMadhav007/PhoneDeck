@@ -4,6 +4,8 @@ import PagerView from 'react-native-pager-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Slider from '@react-native-community/slider';
 import ClockFace, { faceNames } from './ClockFaces';
+import FlipClockFace from './FlipClockFace';
+import SecondsRingFace from './SecondsRingFace';
 import ClockTools, { ClockSwitch } from './ClockTools';
 import { DotMeter } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
@@ -12,7 +14,7 @@ import { Button, fonts, Icon, themes, useDeckLayout, useTheme } from './ui';
 const palette = {
   Silver: '#bbbbbb', Mint: '#b7f2ca', Lavender: '#c8ceff', Coral: '#ffa6aa',
   Apricot: '#ffca80', Sky: '#c6e2ff', Gold: '#ffe169', Lilac: '#e8cffa',
-  Seafoam: '#bffbe9', Teal: '#7acacd', Rose: '#eaa0bb', Sand: '#c4b891',
+  Seafoam: '#bffbe9', Teal: '#7acacd', Rose: '#eaa0bb', Sand: '#c4b891', Red: '#ff1616',
 };
 const defaults = { face: 'Classic', theme: 'Silver', military: false, seconds: true, light: 1 };
 const storageKey = 'clockPreferences';
@@ -66,7 +68,7 @@ function PreferenceSlider({ label, value, minimumValue = 0, onChange, setSwipeEn
 
 const pages = [faceNames[faceNames.length - 1], ...faceNames, faceNames[0]];
 
-function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHideControls }) {
+function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHideControls, reduceMotion }) {
   const { mode, styles, colors } = useTheme();
   const local = clockStyles[mode];
   const pager = useRef(null);
@@ -110,7 +112,8 @@ function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHide
   const size = Math.max(24, Math.min(160, height * .30, heightLimit, (availableWidth - displayPadding) / digitUnits));
   const lineHeight = Math.ceil(size * 1.15);
   const clockColors = { Orange: colors.signal, ...palette };
-  const ink = clockInk(clockColors[prefs.theme] || palette.Silver, prefs.theme, mode, colors, prefs.light);
+  const selectedColor = clockColors[prefs.theme] || palette.Silver;
+  const ink = clockInk(selectedColor, prefs.theme, mode, colors, prefs.light);
 
   const timeLabel = [digits.join(':'), period].filter(Boolean).join(' ');
   const neighbors = [pages[page - 1], pages[page], pages[page + 1]];
@@ -143,6 +146,29 @@ function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHide
     </View>
   );
 
+  function renderFace(name, index) {
+    const isCurrent = index === page;
+    switch (name) {
+      case 'Classic':
+        return classic;
+      case 'Flip':
+        return <FlipClockFace digits={digits} period={period} dateLabel={dateFormat.format(date)}
+          width={availableWidth} height={faceHeight || height * 0.7} ink={ink}
+          animate={active && isCurrent && !reduceMotion} />;
+      case 'Seconds Ring':
+        return <SecondsRingFace date={date} time={(prefs.military ? digits[0] : hour % 12 || 12) + ':' + digits[1]}
+          period={period} accent={selectedColor} brightness={prefs.light}
+          showSeconds={prefs.seconds} fullscreen={hideControls} />;
+      default:
+        return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <ClockFace name={name} now={isCurrent ? now : Math.floor(now / 60000) * 60000} prefs={prefs} period={period}
+            active={active && isCurrent} fullscreen={hideControls}
+            accent={name === 'Analog' ? selectedColor :
+              prefs.theme === 'Silver' ? undefined : clockInk(selectedColor, prefs.theme, mode, colors, 1)} />
+        </View>;
+    }
+  }
+
   return <PagerView ref={pager} orientation="vertical" style={local.surface} initialPage={initialPage}
     onLayout={({ nativeEvent: { layout } }) => setFaceHeight(layout.height)}
     overScrollMode="never" offscreenPageLimit={1} onPageSelected={selected}>
@@ -159,10 +185,7 @@ function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHide
             }}
             onPress={hideControls ? () => setHideControls(false) : undefined}
             style={local.surface}>
-            {name === 'Classic' ? classic : <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <ClockFace name={name} now={i === page ? now : Math.floor(now / 60000) * 60000} prefs={prefs} period={period}
-                active={active && page === i} accent={prefs.theme === 'Silver' ? undefined : clockInk(clockColors[prefs.theme] || palette.Silver, prefs.theme, mode, colors, 1)} />
-            </View>}
+            {renderFace(name, i)}
           </Pressable>}
       </View>
     ))}
@@ -214,12 +237,14 @@ const TimeSettings = memo(function TimeSettings({ prefs, preference, setSwipeEna
   );
 });
 
-export default memo(function Clock({ bottomInset, foreground, visible, canUpdate, hideControls, setHideControls, setSwipeEnabled }) {
+export default memo(function Clock({ bottomInset, foreground, visible, canUpdate, hideControls,
+  setHideControls, setSwipeEnabled, reduceMotion }) {
   const { prefs, preference, loaded } = useClockPreferences();
   const time = loaded && <TimeFaces active={foreground && visible} canUpdate={canUpdate} prefs={prefs} preference={preference}
-    hideControls={hideControls} setHideControls={setHideControls} />;
+    hideControls={hideControls} setHideControls={setHideControls} reduceMotion={reduceMotion} />;
   const timeSettings = <TimeSettings prefs={prefs} preference={preference} setSwipeEnabled={setSwipeEnabled} />;
   return <ClockTools bottomInset={bottomInset} foreground={foreground} visible={visible} canUpdate={canUpdate} hidden={hideControls}
+    edgeToEdge={['World map', 'Analog', 'Seconds Ring'].includes(prefs.face)}
     military={prefs.military} onFullscreenChange={setHideControls} time={time} timeSettings={timeSettings} />;
 });
 

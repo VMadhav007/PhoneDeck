@@ -1,10 +1,12 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
+import PagerView from 'react-native-pager-view';
 import { send, useFeed } from './bridge';
 import { DotMeter, PixelGrid } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
 import { elapsed, fonts, Icon, themes, useTheme } from './ui';
+import VinylFace from './VinylFace';
 
 function useRecorderTheme() {
   const { mode } = useTheme();
@@ -71,6 +73,8 @@ function TransportKey({ label, icon, disabled, onPress, primary }) {
 export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const { styles } = useTheme();
   const { recorder, local } = useRecorderTheme();
+  const pager = useRef(null);
+  const [face, setFace] = useState(0);
   const [interacting, setInteracting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seekPreview, setSeekPreview] = useState(null);
@@ -91,17 +95,27 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const commandDisabled = busy || interacting;
   const problem = error || feedError;
 
+  const setFaceSwipeEnabled = useCallback(enabled => {
+    pager.current?.setScrollEnabled(enabled);
+    setSwipeEnabled(enabled);
+  }, [setSwipeEnabled]);
+
   useEffect(() => {
     setSeekPreview(null);
   }, [data]);
 
-  function cancelSlider() {
+  const cancelSlider = useCallback(() => {
     setSeekPreview(null);
     setInteracting(false);
-  }
+  }, []);
 
   function previewSeek(value) {
     setSeekPreview(Math.floor(value / 1e6));
+  }
+
+  function commitSeek(value) {
+    previewSeek(value);
+    command('seek', Math.round(value));
   }
 
   async function command(action, value = '') {
@@ -120,7 +134,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
     }
   }
 
-  return (
+  const recorderFace = (
     <ScrollView style={local.fill} contentContainerStyle={local.screen}>
       <PixelView style={local.shell}>
         <PixelView style={local.displayFrame}>
@@ -146,9 +160,9 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
             </View>
             <MediaSlider key={'position:' + (player.track || '')} label="Playback position" dotted reading={data}
               value={Math.min(length, player.position || 0)} maximum={length}
-              disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
+              disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
               onPreview={previewSeek} onCancel={cancelSlider}
-              onCommit={value => { previewSeek(value); command('seek', Math.round(value)); }} />
+              onCommit={commitSeek} />
             <View style={[styles.split, local.trackTimes]}>
               <Text style={local.position}>{elapsed(position).padStart(5, '0')}</Text>
               {player.length > 0 ? <Text style={local.readout}>{elapsed(player.length / 1e6).padStart(5, '0')}</Text> : null}
@@ -170,13 +184,36 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
           <PixelView style={local.volume}>
             <Icon name={muted ? 'volume-x' : 'volume-2'} size={24} color={recorder.keyText} />
             <MediaSlider label={desktopVolume ? 'PC output volume' : 'Player volume'} value={volume} maximum={1} reading={data}
-              disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
+              disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
               onCancel={cancelSlider} onCommit={value => command(desktopVolume ? 'output-volume' : 'volume', value)} />
           </PixelView>
         </View>
       </PixelView>
     </ScrollView>
   );
+
+  return (
+    <PagerView ref={pager} orientation="vertical" initialPage={0} style={local.fill}
+      overScrollMode="never" offscreenPageLimit={1}
+      onPageSelected={({ nativeEvent: { position: index } }) => setFace(index)}>
+      <View collapsable={false} style={deck.page}
+        importantForAccessibility={face === 0 ? 'auto' : 'no-hide-descendants'}>
+        {recorderFace}
+      </View>
+      <View collapsable={false} style={deck.page}
+        importantForAccessibility={face === 1 ? 'auto' : 'no-hide-descendants'}>
+        <VinylFace active={active && face === 1} title={title} artist={player.artist} artwork={artwork}
+          track={player.track} position={position} startingPosition={player.position || 0} length={length}
+          seekable={player.seek && !busy} problem={problem} onArtworkError={() => setFailedArt(player.art)}
+          setSwipeEnabled={setFaceSwipeEnabled} onStart={() => setInteracting(true)}
+          onPreview={previewSeek} onCancel={cancelSlider} onCommit={commitSeek} />
+      </View>
+    </PagerView>
+  );
+});
+
+const deck = StyleSheet.create({
+  page: { width: '100%', height: '100%' },
 });
 
 function makeRecorderTheme({ colors, styles }) {

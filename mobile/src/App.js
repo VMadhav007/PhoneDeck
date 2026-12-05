@@ -129,6 +129,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const clockFullscreen = page === clockPage && hideClockControls;
   const mediaFullscreen = page === mediaPage && hideMediaControls;
   const fullscreen = clockFullscreen || mediaFullscreen;
+  const safeEdges = mediaFullscreen ? [] : clockFullscreen ? ['top', 'right', 'bottom', 'left'] : ['left', 'right'];
   const navigationVisible = dockVisible && !fullscreen;
   const navigationProgress = useAnimatedValue(navigationVisible ? 1 : 0);
   const desktopPanelMotion = useMemo(() => ({ transform: [
@@ -220,7 +221,8 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
     <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
     <Clock bottomInset={clockGripHeight}
       foreground={foreground} visible={page === clockPage} canUpdate={canUpdate}
-      hideControls={hideClockControls} setHideControls={setHideClockControls} setSwipeEnabled={setSwipeEnabled} />,
+      hideControls={hideClockControls} setHideControls={setHideClockControls}
+      setSwipeEnabled={setSwipeEnabled} reduceMotion={reduceMotion} />,
     <MediaDock active={foreground && page === mediaPage} fullscreen={mediaFullscreen}
       setFullscreen={setHideMediaControls} reduceMotion={reduceMotion} />,
     <Monitor active={foreground && page === monitorPage} canUpdate={canUpdate}
@@ -230,7 +232,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   ];
 
   return (
-    <SafeAreaView style={themes.dark.styles.app} edges={mediaFullscreen ? [] : ['left', 'right']}>
+    <SafeAreaView style={themes.dark.styles.app} edges={safeEdges}>
       <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion && !mediaFullscreen} />
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
@@ -429,7 +431,6 @@ export default function App() {
   const background = options.find(item => item.id === selectedId) ?? plain;
   const [fontsLoaded, fontError] = useFonts({
     BarlowCondensedSemibold: require('../assets/fonts/BarlowCondensed-SemiBold.ttf'),
-    InterDisplayLight: require('../assets/fonts/Inter-Display-Light.ttf'),
     SpaceGroteskMedium: require('../assets/fonts/SpaceGrotesk-Medium.ttf'),
     [fonts.body]: require('../assets/fonts/Geist-Regular.ttf'),
     [fonts.mono]: require('../assets/fonts/GeistMono-Regular.ttf'),

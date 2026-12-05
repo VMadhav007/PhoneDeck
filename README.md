@@ -87,6 +87,8 @@ The App Dock shows three rows at a time. Swipe vertically to reach additional ro
 
 Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC. The volume slider controls the default desktop audio output via WirePlumber or PulseAudio when available.
 
+In Music, swipe up for the Vinyl face and swipe down outside the record to return to Recorder. Drag clockwise around the record to seek forward or counterclockwise to seek backward. The Vinyl face uses the [reference artwork from Pinterest](https://in.pinterest.com/pin/761741724521994037/).
+
 Processes uses the same RAM calculation as GNOME System Monitor's Memory column on Linux. Compare individual readings by PID in the group details. The group total adds the readings for its members. A dash means a reading is unavailable, and ≥ marks a group with some unavailable readings.
 
 ## Monitor control

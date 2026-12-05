@@ -213,7 +213,8 @@ function PomodoroPanel({ timer, now, busy, message, onToggle, onSkip, onReset, h
   );
 }
 
-export default function ClockTools({ bottomInset, foreground, visible, canUpdate, hidden, military, onFullscreenChange, time, timeSettings }) {
+export default function ClockTools({ bottomInset, foreground, visible, canUpdate, hidden, edgeToEdge,
+  military, onFullscreenChange, time, timeSettings }) {
   const { styles } = useTheme();
   const [panel, setPanel] = useState('time');
   const [toolbarHeight, setToolbarHeight] = useState(48);
@@ -427,7 +428,8 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
   const showFace = panel === 'time' && !showTimeSettings;
   const Container = panel === 'time' ? View : ScrollView;
   return (
-    <View style={[styles.frame, !hidden && { paddingBottom: bottomInset }]}>
+    <View style={[styles.frame, !hidden && { paddingBottom: bottomInset },
+      hidden && showFace && edgeToEdge && local.fullWidth]}>
       <Container key={panel === 'time' ? panel : `${panel}-${settings}`} style={local.fill} {...(panel === 'time' ? {} : {
         keyboardShouldPersistTaps: 'handled', contentContainerStyle: [local.body, !settings && local.centered],
       })}>
@@ -486,6 +488,7 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
 
 const local = StyleSheet.create({
   fill: { flex: 1 },
+  fullWidth: { maxWidth: '100%' },
   backgroundSettings: { ...StyleSheet.absoluteFill, opacity: 0 },
   body: { flexGrow: 1, alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   centered: { justifyContent: 'center' },
