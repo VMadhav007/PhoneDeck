@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { useKeepAwake } from 'expo-keep-awake';
 import { addVisibilityListener, setVisibilityAsync } from 'expo-navigation-bar';
 import PagerView from 'react-native-pager-view';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dock } from './DesktopViews';
 import Clock from './Clock';
 import ConnectionSettings, { connectionStorageKey } from './ConnectionSettings';
@@ -17,6 +17,7 @@ import MediaDock from './MediaDock';
 import MetricsDeck from './MetricsDeck';
 import Music from './Music';
 import Monitor from './Monitor';
+import { panelMotionForDock } from './PanelFrame';
 import { PixelView } from './PixelBorder';
 import { Button, DeckLayoutContext, fonts, Icon, PixelUnderline, ThemeContext, themes, useTheme } from './ui';
 
@@ -129,14 +130,10 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const clockFullscreen = page === clockPage && hideClockControls;
   const mediaFullscreen = page === mediaPage && hideMediaControls;
   const fullscreen = clockFullscreen || mediaFullscreen;
-  const safeEdges = mediaFullscreen ? [] : clockFullscreen ? ['top', 'right', 'bottom', 'left'] : ['left', 'right'];
+  const safeEdges = page === mediaPage ? [] : clockFullscreen ? ['top', 'right', 'bottom', 'left'] : ['left', 'right'];
   const navigationVisible = dockVisible && !fullscreen;
   const navigationProgress = useAnimatedValue(navigationVisible ? 1 : 0);
-  const desktopPanelMotion = useMemo(() => ({ transform: [
-    { translateY: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) },
-    { scaleX: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.98] }) },
-    { scaleY: navigationProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
-  ] }), [navigationProgress]);
+  const desktopPanelMotion = useMemo(() => panelMotionForDock(navigationProgress), [navigationProgress]);
   const showNavigation = useCallback(() => {
     setDockVisible(true);
     setHideClockControls(false);
@@ -224,7 +221,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
       hideControls={hideClockControls} setHideControls={setHideClockControls}
       setSwipeEnabled={setSwipeEnabled} reduceMotion={reduceMotion} />,
     <MediaDock active={foreground && page === mediaPage} fullscreen={mediaFullscreen}
-      setFullscreen={setHideMediaControls} reduceMotion={reduceMotion} />,
+      setFullscreen={setHideMediaControls} navigationProgress={navigationProgress} reduceMotion={reduceMotion} />,
     <Monitor active={foreground && page === monitorPage} canUpdate={canUpdate}
       setSwipeEnabled={setSwipeEnabled} reduceMotion={reduceMotion} />,
     <MetricsDeck active={foreground && page === metricsPage} canUpdate={canUpdate} canOpen={canOpenProcess}
@@ -233,7 +230,8 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
 
   return (
     <SafeAreaView style={themes.dark.styles.app} edges={safeEdges}>
-      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion && !mediaFullscreen} />
+      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion && !mediaFullscreen}
+        allowVideo={!settingsOpen} />
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
       <View style={local.body} onLayout={onBodyLayout}>
@@ -248,7 +246,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
                 <DeckLayoutContext.Provider value={layout}>
                   <Animated.View key={index === clockPage || index === mediaPage ? 0 : connectionRevision}
                     style={[local.pager, !reduceMotion && !fullscreen && { opacity: pageOpacity[index] },
-                      (index === 0 || index === monitorPage) && desktopPanelMotion]}>
+                      (index === 0 || index === monitorPage || index === metricsPage) && desktopPanelMotion]}>
                     {screen}
                   </Animated.View>
                 </DeckLayoutContext.Provider>
@@ -274,6 +272,9 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
 const NavigationDock = memo(function NavigationDock({ clockToolbar, page, position, visible, visibility,
   compact, reduceMotion, clean, reveal, hide, navigate, onToggleMode, onSettings, onConnection }) {
   const { mode, colors, styles } = useTheme();
+  const { left, right } = useSafeAreaInsets();
+  const mediaInset = Math.max(left, right) + 8;
+  const mediaInsets = page === mediaPage ? { left: mediaInset, right: mediaInset } : null;
   const [tabWidth, setTabWidth] = useState(0);
   const [dockHeight, setDockHeight] = useState(48);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -356,7 +357,7 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
       {visible && menuOpen && <Pressable accessible={false} style={StyleSheet.absoluteFill}
         onPress={() => setMenuOpen(false)} />}
       <Animated.View pointerEvents={visible ? 'box-none' : 'none'}
-        style={[local.dockPosition, { transform: [{ translateY }] }]}
+        style={[local.dockPosition, mediaInsets, { transform: [{ translateY }] }]}
         onLayout={({ nativeEvent: { layout: { height } } }) => setDockHeight(height)}
         importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
         {...(visible ? swipe.panHandlers : {})}>
@@ -395,7 +396,7 @@ const NavigationDock = memo(function NavigationDock({ clockToolbar, page, positi
         </PixelView>
       </Animated.View>
       {visible && menuOpen && (
-        <Animated.View pointerEvents="box-none" style={[local.menuPosition, { bottom: dockBottom + dockHeight + 6 },
+        <Animated.View pointerEvents="box-none" style={[local.menuPosition, mediaInsets, { bottom: dockBottom + dockHeight + 6 },
           !reduceMotion && { opacity: menuProgress, transform: [{ translateY: menuOffset }] }]}>
           <View pointerEvents="box-none" style={local.menuAnchor}>
             <PixelView accessibilityRole="menu" style={[local.menu, { borderColor: colors.outline, backgroundColor: colors.panel }]}>

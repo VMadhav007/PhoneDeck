@@ -225,7 +225,8 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
   const compact = height < 300 && fontScale <= 1.2;
   return (
     <ScrollView nestedScrollEnabled style={local.fill}
-      contentContainerStyle={[styles.content, local.column, local.compactContent, compact && local.metricsContentCompact]}>
+      contentContainerStyle={[styles.content, local.column, local.compactContent,
+        local.metricsContent, compact && local.metricsContentCompact]}>
       <Message error>{error}</Message>
       <View style={[local.metricsGrid, stack && local.metricsStack]}>
         <Metric stack={stack} title="CPU load" icon="cpu" value={units(m.cpu, '%')} bars
@@ -483,6 +484,7 @@ function makeViewStyles({ colors, styles }) {
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     metricsStack: { alignItems: 'stretch', flexDirection: 'column' },
+    metricsContent: { flexGrow: 1, justifyContent: 'center' },
     metricsContentCompact: { padding: 10, gap: 6 },
     metric: { ...styles.card, width: '46%', flexGrow: 1, minWidth: 0, minHeight: 126, gap: 5, padding: 12 },
     metricCompact: { minHeight: 94, gap: 2, padding: 8 },

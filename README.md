@@ -79,7 +79,7 @@ PhoneDeck starts in OLED dark mode. Open the three-dot menu in the navigation do
 
 Use the Clock toolbar to switch between Time, Stopwatch, Alarm, and Pomodoro. The settings button opens controls for the selected mode. Enable device notifications for alarm and Pomodoro reminders while PhoneDeck is in the background.
 
-Open **Media** in the navigation dock and tap **Media library** to choose from your saved files. Use **Add media** to import one or more files, or **Remove** to delete a file from the library. GIFs and videos loop, still images stay on screen, and PhoneDeck remembers the selection. Tap **Fullscreen** to expand the preview, then tap the media or press Android Back to return to the compact panel.
+Open **Media** in the navigation dock and tap the folder icon to choose from your saved files. Use **Add media** to import one or more files, or **Remove** to delete a file from the library. The compact panel shows a still preview while your wallpaper keeps playing. Tap the fullscreen icon to play animated images or videos, then tap the media or press Android Back to return to the compact panel. Swipe up or down on the preview or fullscreen media to cycle through your library. PhoneDeck remembers the selection.
 
 In **Metrics**, swipe up or down in the panel to switch between PC Metrics, Processes, and Mouse. Use the buttons on the right to switch without scrolling the process list or moving the mouse. Monitor has its own tab after Media.
 

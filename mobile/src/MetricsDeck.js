@@ -1,9 +1,9 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import PagerView from 'react-native-pager-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Metrics, Processes } from './DesktopViews';
 import Mouse from './Mouse';
-import { PixelView } from './PixelBorder';
 import { Button, DeckLayoutContext, useDeckLayout, useTheme } from './ui';
 
 const tabs = [
@@ -14,8 +14,9 @@ const tabs = [
 const maxWidth = 1200;
 const railWidth = 48;
 const railGap = 12;
-const rightInset = 8;
-const dockClearance = 62;
+const railInset = 8;
+const sideInset = railWidth + railGap + railInset;
+const verticalInset = 40;
 
 export default memo(function MetricsDeck({ active, canUpdate, canOpen, setSwipeEnabled, reduceMotion }) {
   const pager = useRef(null);
@@ -24,14 +25,15 @@ export default memo(function MetricsDeck({ active, canUpdate, canOpen, setSwipeE
   const [page, setPage] = useState(0);
   const { colors } = useTheme();
   const layout = useDeckLayout();
+  const { top, bottom } = useSafeAreaInsets();
   const width = Math.min(layout.contentWidth, maxWidth);
-  const leftInset = Math.min(56, Math.max(10, width * 0.075));
-  const topInset = Math.max(8, Math.min(32, layout.height * 0.055));
+  const topInset = top + verticalInset;
+  const bottomInset = bottom + verticalInset;
   const panelLayout = useMemo(() => ({
     ...layout,
-    contentWidth: width - leftInset - railWidth - railGap - rightInset - 2,
-    height: layout.height - topInset - dockClearance - 2,
-  }), [layout, width, leftInset, topInset]);
+    contentWidth: Math.max(0, width - 2 * sideInset),
+    height: Math.max(0, layout.height - topInset - bottomInset),
+  }), [layout, width, topInset, bottomInset]);
   const navigate = useCallback(index => {
     if (reduceMotion) pager.current?.setPageWithoutAnimation(index);
     else pager.current?.setPage(index);
@@ -52,8 +54,8 @@ export default memo(function MetricsDeck({ active, canUpdate, canOpen, setSwipeE
     <Mouse active={active && page === 2} canUpdate={canUpdatePanel} setSwipeEnabled={setMouseSwipeEnabled} />,
   ];
 
-  return <View style={[local.screen, { paddingLeft: leftInset, paddingTop: topInset }]}>
-    <PixelView style={[local.viewport, { borderColor: colors.outline, backgroundColor: colors.glass }]}>
+  return <View style={[local.screen, { paddingTop: topInset, paddingBottom: bottomInset }]}>
+    <View style={[local.viewport, { backgroundColor: colors.glass }]}>
       <DeckLayoutContext.Provider value={panelLayout}>
         <PagerView ref={pager} orientation="vertical" initialPage={0} overScrollMode="never" style={local.panels}
           onPageSelected={({ nativeEvent: { position } }) => {
@@ -67,8 +69,10 @@ export default memo(function MetricsDeck({ active, canUpdate, canOpen, setSwipeE
           </View>)}
         </PagerView>
       </DeckLayoutContext.Provider>
-    </PixelView>
-    <MetricsRail page={page} paging={paging} navigate={navigate} />
+    </View>
+    <View pointerEvents="box-none" style={[local.rail, { top: topInset, bottom: bottomInset }]}>
+      <MetricsRail page={page} paging={paging} navigate={navigate} />
+    </View>
   </View>;
 });
 
@@ -99,11 +103,11 @@ const MetricsRail = memo(function MetricsRail({ page, paging, navigate }) {
 });
 
 const local = StyleSheet.create({
-  screen: { flex: 1, flexDirection: 'row', width: '100%', maxWidth, alignSelf: 'center',
-    gap: railGap, paddingRight: rightInset, paddingBottom: dockClearance },
-  viewport: { flex: 1, minWidth: 0, borderWidth: 1, padding: 1, overflow: 'hidden' },
+  screen: { flex: 1, width: '100%', maxWidth, alignSelf: 'center', paddingHorizontal: sideInset },
+  viewport: { flex: 1, minWidth: 0, overflow: 'hidden' },
   panels: { flex: 1 },
   page: { width: '100%', height: '100%' },
-  toolbar: { width: railWidth, alignSelf: 'center', gap: 6 },
+  rail: { position: 'absolute', right: railInset, justifyContent: 'center' },
+  toolbar: { width: railWidth, gap: 6 },
   tab: { width: railWidth, minHeight: 44, paddingHorizontal: 6, paddingVertical: 4 },
 });

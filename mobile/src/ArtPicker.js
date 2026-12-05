@@ -1,24 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { getThumbnailAsync } from 'expo-video-thumbnails';
+import { ensureVideoPoster } from './artLibrary';
 import { Button, Icon, useTheme } from './ui';
 
 function ArtPreview({ option, height }) {
   const { colors } = useTheme();
   const [posterFailed, setPosterFailed] = useState(false);
   const [thumbnail, setThumbnail] = useState(null);
-  const source = (posterFailed ? null : option.poster) || thumbnail;
+  const source = thumbnail || (posterFailed ? null : option.poster);
 
   useEffect(() => {
     if (!option.video || (option.poster && !posterFailed)) return;
     let mounted = true;
-    getThumbnailAsync(option.video, { time: 500, quality: 0.65 })
-      .then(({ uri }) => {
-        if (mounted) setThumbnail({ uri });
-      }).catch(() => {});
+    ensureVideoPoster(option.id, option.video, posterFailed).then(poster => {
+      if (mounted) setThumbnail(poster);
+    });
     return () => { mounted = false; };
-  }, [option.poster, option.video, posterFailed]);
+  }, [option.id, option.poster, option.video, posterFailed]);
 
   return <View style={[local.preview, { height, backgroundColor: colors.panelRaised }]}>
     {source
