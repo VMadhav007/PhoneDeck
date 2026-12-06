@@ -89,6 +89,10 @@ Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in
 
 In Music, swipe up for the Vinyl face and swipe down outside the record to return to Recorder. Drag clockwise around the record to seek forward or counterclockwise to seek backward. The Vinyl face uses the [reference artwork from Pinterest](https://in.pinterest.com/pin/761741724521994037/).
 
+Tap **Lyrics** in Recorder to open the fullscreen view. Voxel uses BBH Hegarty and a synchronized word stack. Android’s Reduce Motion setting displays synchronized static text. The fullscreen lyrics view shows a live backdrop. Press Android Back to return to Recorder for playback controls.
+
+Spotify playback is detected through the Linux desktop session without Spotify OAuth. The bridge looks up synchronized lyrics through [LRCLIB](https://lrclib.net/) and stores up to 128 successful lookups in `~/.cache/phonedeck/lyrics-v1` (or the equivalent under `XDG_CACHE_HOME`). Previously matched tracks can use this cache offline. The Linux package `python3-gi` enables immediate MPRIS events. `python3-yaml` enables LRCLIB's native word timings. Line-synced lyrics use estimated word timings when precise timings are unavailable. The optional Linux package `python3-pil` enables palette extraction from Spotify covers. Voxel uses red and gold when a palette is unavailable.
+
 Processes uses the same RAM calculation as GNOME System Monitor's Memory column on Linux. Compare individual readings by PID in the group details. The group total adds the readings for its members. A dash means a reading is unavailable, and ≥ marks a group with some unavailable readings.
 
 ## Monitor control

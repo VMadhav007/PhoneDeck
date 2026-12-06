@@ -29,6 +29,7 @@ const pages = [
   { label: 'Monitor', icon: 'monitor' },
   { label: 'Metrics', icon: 'activity' },
 ];
+const musicPage = 1;
 const clockPage = 2;
 const mediaPage = 3;
 const monitorPage = 4;
@@ -123,19 +124,24 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const selectedPage = useRef(0);
   const pageSettledAt = useRef(-Infinity);
   const [page, setPage] = useState(0);
+  const [pageMoving, setPageMoving] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [lyricsOpen, setLyricsOpen] = useState(false);
   const [hideClockControls, setHideClockControls] = useState(false);
   const [hideMediaControls, setHideMediaControls] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
   const clockFullscreen = page === clockPage && hideClockControls;
   const mediaFullscreen = page === mediaPage && hideMediaControls;
-  const fullscreen = clockFullscreen || mediaFullscreen;
-  const safeEdges = page === mediaPage ? [] : clockFullscreen ? ['top', 'right', 'bottom', 'left'] : ['left', 'right'];
+  const lyricsFullscreen = page === musicPage && lyricsOpen;
+  const fullscreen = clockFullscreen || mediaFullscreen || lyricsFullscreen;
+  const safeEdges = page === mediaPage || lyricsFullscreen ? [] : clockFullscreen ? ['top', 'right', 'bottom', 'left'] : ['left', 'right'];
   const navigationVisible = dockVisible && !fullscreen;
   const navigationProgress = useAnimatedValue(navigationVisible ? 1 : 0);
   const desktopPanelMotion = useMemo(() => panelMotionForDock(navigationProgress), [navigationProgress]);
+  const roundPanelMotion = useMemo(() => panelMotionForDock(navigationProgress, 0.94), [navigationProgress]);
   const showNavigation = useCallback(() => {
     setDockVisible(true);
+    setLyricsOpen(false);
     setHideClockControls(false);
     setHideMediaControls(false);
   }, []);
@@ -190,6 +196,7 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   useEffect(() => {
     if (!foreground) {
       paging.current = false;
+      setPageMoving(false);
       setPage(selectedPage.current);
       setSwipeEnabled(!mediaFullscreen);
     }
@@ -206,16 +213,25 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
   const onPageScrollStateChanged = useCallback(({ nativeEvent: { pageScrollState } }) => {
     const settled = paging.current && pageScrollState === 'idle';
     paging.current = pageScrollState !== 'idle';
+    if (lyricsFullscreen || !paging.current) setPageMoving(paging.current);
     if (settled) {
       pageSettledAt.current = performance.now();
       setPage(selectedPage.current);
       setSwipeEnabled(!mediaFullscreen);
     }
-  }, [mediaFullscreen, setSwipeEnabled]);
+  }, [lyricsFullscreen, mediaFullscreen, setSwipeEnabled]);
+
+  useEffect(() => {
+    if (page !== musicPage) setLyricsOpen(false);
+  }, [page]);
+
+  const musicVisible = foreground && page === musicPage && !settingsOpen && !connectionOpen;
 
   const screens = [
     <Dock active={foreground && page === 0} canUpdate={canUpdate} reduceMotion={reduceMotion} />,
-    <Music active={foreground && page === 1} canUpdate={canUpdate} setSwipeEnabled={setSwipeEnabled} />,
+    <Music active={musicVisible && !pageMoving} visible={musicVisible} canUpdate={canUpdate}
+      lyricsOpen={lyricsFullscreen} setLyricsOpen={setLyricsOpen} setSwipeEnabled={setSwipeEnabled}
+      reduceMotion={reduceMotion} />,
     <Clock bottomInset={clockGripHeight}
       foreground={foreground} visible={page === clockPage} canUpdate={canUpdate}
       hideControls={hideClockControls} setHideControls={setHideClockControls}
@@ -230,8 +246,11 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
 
   return (
     <SafeAreaView style={themes.dark.styles.app} edges={safeEdges}>
-      <KnightBackground background={background} tint={tint} animate={foreground && !reduceMotion && !mediaFullscreen}
-        allowVideo={!settingsOpen} />
+      {(!lyricsFullscreen || pageMoving) && (
+        <KnightBackground background={background} tint={tint}
+          animate={foreground && !reduceMotion && !mediaFullscreen && !lyricsFullscreen}
+          allowVideo={!settingsOpen} />
+      )}
       <ImmersiveSystemBars />
       {foreground && <KeepAwake />}
       <View style={local.body} onLayout={onBodyLayout}>
@@ -246,7 +265,9 @@ function PhoneDeck({ onToggleMode, background, onBackground, options, onAdd, onD
                 <DeckLayoutContext.Provider value={layout}>
                   <Animated.View key={index === clockPage || index === mediaPage ? 0 : connectionRevision}
                     style={[local.pager, !reduceMotion && !fullscreen && { opacity: pageOpacity[index] },
-                      (index === 0 || index === monitorPage || index === metricsPage) && desktopPanelMotion]}>
+                      (index === 0 || index === monitorPage || index === metricsPage) && desktopPanelMotion,
+                      ((index === musicPage && !lyricsFullscreen) ||
+                        (index === clockPage && !clockFullscreen)) && roundPanelMotion]}>
                     {screen}
                   </Animated.View>
                 </DeckLayoutContext.Provider>
@@ -431,6 +452,7 @@ export default function App() {
   const options = useMemo(() => choices(library), [library]);
   const background = options.find(item => item.id === selectedId) ?? plain;
   const [fontsLoaded, fontError] = useFonts({
+    BBHHegarty: require('../assets/fonts/BBHHegarty-Regular.ttf'),
     BarlowCondensedSemibold: require('../assets/fonts/BarlowCondensed-SemiBold.ttf'),
     SpaceGroteskMedium: require('../assets/fonts/SpaceGrotesk-Medium.ttf'),
     [fonts.body]: require('../assets/fonts/Geist-Regular.ttf'),

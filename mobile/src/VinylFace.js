@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Image, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
+import { Image as Cover } from 'expo-image';
 import { elapsed, fonts, useDeckLayout } from './ui';
 
 const reference = require('../assets/music-vinyl-reference.jpg');
@@ -124,7 +125,8 @@ export default function VinylFace({ active, title, artist, artwork, track, posit
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: rotation.interpolate({
             inputRange: [0, turn], outputRange: ['0deg', '360deg'],
           }) }] }]}>
-            {artwork && <Image source={{ uri: artwork }} style={local.artwork}
+            {artwork && <Cover source={{ uri: artwork }} style={local.artwork}
+              recyclingKey={track || artwork} cachePolicy="none"
               onError={onArtworkError} />}
             <View style={local.labelMark} />
           </Animated.View>

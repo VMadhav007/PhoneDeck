@@ -11,6 +11,7 @@ import desktop_media
 import desktop_radios
 from desktop_monitor import Monitor, MonitorError, MonitorConflict
 from desktop_mouse import Mouse, MouseError
+from desktop_playback import PlaybackFeed
 import secrets
 import socket
 import subprocess
@@ -18,7 +19,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from usb import METRO_PORT, maintain_usb_forward, run_usb
 
@@ -150,6 +151,22 @@ class Panel(BaseHTTPRequestHandler):
                 return self.respond(200, desktop_media.state())
             except desktop_media.MediaError as error:
                 return self.respond(503, {"error": str(error)})
+        if self.path.startswith("/media/"):
+            path = urlsplit(self.path)
+            query = parse_qs(path.query)
+            if path.path == "/media/events":
+                try:
+                    return self.respond(200, self.server.playback.wait(query.get("since", [""])[0]))
+                except desktop_media.MediaError as error:
+                    return self.respond(503, {"error": str(error)})
+                except (BrokenPipeError, ConnectionResetError):
+                    return  # The phone may leave Music while the request waits for an event.
+            if path.path in ("/media/lyrics", "/media/lyrics/palette"):
+                track = query.get("track", [""])[0]
+                try:
+                    return self.respond(200, self.server.playback.track_lyrics(track, palette=path.path.endswith("/palette")))
+                except (BrokenPipeError, ConnectionResetError):
+                    return
         self.respond(404, {"error": "Unknown endpoint."})
 
     def do_POST(self):
@@ -207,6 +224,7 @@ class Panel(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": "Invalid media command."})
             except desktop_media.MediaError as error:
                 return self.respond(503, {"error": str(error)})
+            self.server.playback.invalidate()
             return self.respond(200, {})
 
         label = fields.get("app", [""])[0]
@@ -283,6 +301,7 @@ def main():
         server.metrics = pc_metrics.Metrics()
         server.monitor = Monitor()
         server.mouse = mouse
+        server.playback = stack.enter_context(closing(PlaybackFeed()))
         server.token = secrets.token_hex(32)
         server.wifi_key = None
         if args.wifi:
@@ -291,6 +310,7 @@ def main():
             wifi.metrics = server.metrics
             wifi.monitor = server.monitor
             wifi.mouse = server.mouse
+            wifi.playback = server.playback
             wifi.token = server.token
             wifi.wifi_key = secrets.token_hex(16)
             Thread(target=wifi.serve_forever, daemon=True).start()

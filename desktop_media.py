@@ -88,7 +88,7 @@ def state():
             return output_state
         raise
     selected = None
-    for name in sorted(names):
+    for name in sorted(names, key=lambda name: (not is_spotify(name), name)):
         if not name.startswith(PREFIX) or name == PREFIX + "playerctld":
             continue
         try:
@@ -97,13 +97,14 @@ def state():
             continue  # A tab or app may close during discovery.
         values = {key: item["data"] for key, item in props.items()}
         status = values.get("PlaybackStatus")
-        if selected is None or (status == "Paused" and selected[1] == "Stopped") or status == "Playing":
-            selected = name, status, values
-        if status == "Playing":
+        rank = ({"Stopped": 0, "Paused": 1, "Playing": 2}.get(status, 0), is_spotify(name))
+        if selected is None or rank > selected[0]:
+            selected = rank, name, status, values
+        if rank[0] == 2:
             break
     if selected is None:
         return output_state
-    name, status, values = selected
+    _, name, status, values = selected
     meta = {key: item["data"] for key, item in values.get("Metadata", {}).items()}
     control = values.get("CanControl", False)
     track = meta.get("mpris:trackid", "")
@@ -113,16 +114,21 @@ def state():
                         "org.mpris.MediaPlayer2", "Identity")["data"]
     except MediaError:
         identity = name[len(PREFIX):].split(".")[0]
+    artists = meta.get("xesam:artist", [])
     return dict(player=name, source=identity, status=status, track=track,
                 title=meta.get("xesam:title") or "Unknown track",
-                artist=" · ".join(meta.get("xesam:artist", [])),
+                artist=" · ".join(artists), artists=artists, album=meta.get("xesam:album", ""),
                 art=meta.get("mpris:artUrl", ""), length=length,
-                position=values.get("Position", 0), volume=values.get("Volume"),
+                position=values.get("Position", 0), rate=values.get("Rate", 1), volume=values.get("Volume"),
                 previous=control and values.get("CanGoPrevious", False),
                 next=control and values.get("CanGoNext", False),
                 toggle=control and values.get("CanPause" if status == "Playing" else "CanPlay", False),
                 seek=bool(control and values.get("CanSeek") and length > 0 and track),
                 adjustVolume=control and "Volume" in values, **output_state)
+
+
+def is_spotify(name):
+    return name.lower().removeprefix(PREFIX.lower()).split(".", 1)[0] == "spotify"
 
 
 def command(fields):

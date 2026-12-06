@@ -1,12 +1,14 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import Slider from '@react-native-community/slider';
 import PagerView from 'react-native-pager-view';
-import { send, useFeed } from './bridge';
+import { send, usePlayback } from './bridge';
 import { DotMeter, PixelGrid } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
 import { elapsed, fonts, Icon, themes, useTheme } from './ui';
 import VinylFace from './VinylFace';
+import LyricsMode from './LyricsMode';
 
 function useRecorderTheme() {
   const { mode } = useTheme();
@@ -22,7 +24,10 @@ function MediaSlider({ label, value, maximum, disabled, onStart, onPreview, onCo
   useEffect(() => {
     if (!dragging.current) setShown(fraction);
   }, [fraction, reading]);
-  useEffect(() => () => setSwipeEnabled(true), [setSwipeEnabled]);
+  useEffect(() => () => {
+    setSwipeEnabled(true);
+    if (dragging.current) onCancel();
+  }, [onCancel, setSwipeEnabled]);
 
   return (
     <View style={local.sliderWrapper} onTouchStart={disabled ? undefined : () => setSwipeEnabled(false)}
@@ -70,7 +75,8 @@ function TransportKey({ label, icon, disabled, onPress, primary }) {
   );
 }
 
-export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
+export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled,
+  lyricsOpen, setLyricsOpen, reduceMotion }) {
   const { styles } = useTheme();
   const { recorder, local } = useRecorderTheme();
   const pager = useRef(null);
@@ -80,9 +86,9 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const [seekPreview, setSeekPreview] = useState(null);
   const [error, setError] = useState('');
   const [failedArt, setFailedArt] = useState('');
-  const { data, error: feedError, refresh } = useFeed('/media', active && !interacting && !busy, 1500, canUpdate);
+  const { data, error: feedError, refresh } = usePlayback(active && !interacting && !busy, canUpdate);
   const player = data || {};
-  const artwork = /^https:\/\//i.test(player.art || '') && player.art !== failedArt ? player.art : null;
+  const artwork = visible && player.art !== failedArt && /^https:\/\//i.test(player.art || '') ? player.art : null;
   const playing = player.status === 'Playing';
   const title = player.status === 'Stopped' && player.title === 'Unknown track' ? 'Nothing playing' :
     player.title || (data ? 'Start playback on your PC' : 'PC media');
@@ -94,6 +100,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   const length = Math.max(1, player.length || 0);
   const commandDisabled = busy || interacting;
   const problem = error || feedError;
+  const closeLyrics = useCallback(() => setLyricsOpen(false), [setLyricsOpen]);
 
   const setFaceSwipeEnabled = useCallback(enabled => {
     pager.current?.setScrollEnabled(enabled);
@@ -110,7 +117,7 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
   }, []);
 
   function previewSeek(value) {
-    setSeekPreview(Math.floor(value / 1e6));
+    setSeekPreview(value / 1e6);
   }
 
   function commitSeek(value) {
@@ -134,6 +141,22 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
     }
   }
 
+  function seekControl() {
+    return <MediaSlider key={'position:' + (player.track || '')} label="Playback position" dotted reading={data}
+      value={Math.min(length, player.position || 0)} maximum={length}
+      disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
+      onPreview={previewSeek} onCancel={cancelSlider} onCommit={commitSeek} />;
+  }
+
+  if (lyricsOpen) {
+    return visible ? (
+      <Modal hardwareAccelerated statusBarTranslucent navigationBarTranslucent onRequestClose={closeLyrics}>
+        <LyricsMode key={player.trackKey || 'none'} active={active} player={player}
+          problem={problem} reduceMotion={reduceMotion} />
+      </Modal>
+    ) : null;
+  }
+
   const recorderFace = (
     <ScrollView style={local.fill} contentContainerStyle={local.screen}>
       <PixelView style={local.shell}>
@@ -149,6 +172,12 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
                   <Text style={local.readout}>{player.status}</Text>
                 </View>
               ) : null}
+              <PixelPressable accessibilityRole="button" accessibilityLabel="Open fullscreen lyrics"
+                style={({ pressed, focused }) => [local.lyricsButton, (pressed || focused) && local.lyricsPressed]}
+                onPress={() => setLyricsOpen(true)}>
+                <Icon name="music" size={15} color={recorder.signal} />
+                <Text style={[local.readout, local.lyricsLabel]}>Lyrics</Text>
+              </PixelPressable>
             </View>
             <View style={local.track}>
               <View style={local.trackInfo}>
@@ -156,13 +185,9 @@ export default memo(function Music({ active, canUpdate, setSwipeEnabled }) {
                 {player.artist ? <Text style={local.artist} numberOfLines={2}>{player.artist}</Text> : null}
               </View>
               {artwork ? <Image source={{ uri: artwork }} style={local.artwork} accessible={false}
-                resizeMethod="resize" onError={() => setFailedArt(player.art)} /> : null}
+                recyclingKey={player.trackKey || player.art} cachePolicy="none" onError={() => setFailedArt(player.art)} /> : null}
             </View>
-            <MediaSlider key={'position:' + (player.track || '')} label="Playback position" dotted reading={data}
-              value={Math.min(length, player.position || 0)} maximum={length}
-              disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
-              onPreview={previewSeek} onCancel={cancelSlider}
-              onCommit={commitSeek} />
+            {seekControl()}
             <View style={[styles.split, local.trackTimes]}>
               <Text style={local.position}>{elapsed(position).padStart(5, '0')}</Text>
               {player.length > 0 ? <Text style={local.readout}>{elapsed(player.length / 1e6).padStart(5, '0')}</Text> : null}
@@ -245,6 +270,10 @@ function makeRecorderTheme({ colors, styles }) {
     readout: { color: recorder.screenMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.45,
       textTransform: 'uppercase' },
     source: { flexShrink: 1 },
+    lyricsButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8,
+      borderWidth: 1, borderColor: recorder.screenEdge },
+    lyricsPressed: { backgroundColor: recorder.glassDots },
+    lyricsLabel: { color: recorder.signal },
     status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     statusLamp: { width: 6, height: 6, backgroundColor: recorder.track },
     statusPlaying: { backgroundColor: recorder.signal },

@@ -17,7 +17,8 @@ export function checkWifiConnection(connection) {
 }
 
 async function request(path, fields, connection = wifi, controller = new AbortController(), canRead) {
-  const timeoutMs = path === '/mouse' ? 3500 : fields && ['/monitor', '/devices'].includes(path) ? 50000 : 9000;
+  const timeoutMs = path.startsWith('/media/events') ? 18000 : path === '/mouse' ? 3500 :
+    fields && ['/monitor', '/devices'].includes(path) ? 50000 : 9000;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const headers = { 'X-PhoneDeck': 'app' };
   if (connection) headers['X-PhoneDeck-Key'] = connection.key;
@@ -35,7 +36,11 @@ async function request(path, fields, connection = wifi, controller = new AbortCo
     const response = await fetch(address + path, options);
     if (canRead && !canRead()) return;
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'The PC could not complete that request.');
+    if (!response.ok) {
+      const error = new Error(data.error || 'The PC could not complete that request.');
+      error.status = response.status;
+      throw error;
+    }
     return data;
   } catch (error) {
     if (error.name === 'AbortError' || error instanceof TypeError) {
@@ -45,6 +50,85 @@ async function request(path, fields, connection = wifi, controller = new AbortCo
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export function usePlayback(active, canUpdate) {
+  const [result, setResult] = useState({ data: null, error: '' });
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    const connection = wifi;
+    const canPublish = () => !controller.signal.aborted && canUpdate();
+    let timer;
+    let since = '';
+    let legacy = false;
+
+    async function receive() {
+      if (!canUpdate()) {
+        timer = setTimeout(receive, 350);
+        return;
+      }
+      let next = 0;
+      // A new controller lets a timed-out connection retry without reviving a
+      // request that was stopped by navigation or a transport command.
+      const pending = new AbortController();
+      const stop = () => pending.abort();
+      controller.signal.addEventListener('abort', stop);
+      try {
+        const path = legacy ? '/media' : '/media/events?since=' + encodeURIComponent(since);
+        const reading = await request(path, undefined, connection, pending, canPublish);
+        if (reading && canPublish()) {
+          since = reading.event || '';
+          setResult({ data: { ...reading, receivedAt: performance.now() }, error: '' });
+        }
+        next = legacy ? 1500 : since ? 0 : 350;
+      } catch (error) {
+        if (!legacy && error.status === 404) {
+          legacy = true;
+        } else {
+          since = '';
+          if (canPublish()) setResult(previous => previous.error === error.message ? previous :
+            { data: null, error: error.message });
+          next = 3500;
+        }
+      } finally {
+        controller.signal.removeEventListener('abort', stop);
+        if (!controller.signal.aborted) timer = setTimeout(receive, next);
+      }
+    }
+
+    receive();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [active, canUpdate, revision]);
+
+  return { ...result, refresh };
+}
+
+export function useTrackLyrics(track, palette = false) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    setResult(null);
+    if (!track) return;
+    const controller = new AbortController();
+    let current = true;
+    request((palette ? '/media/lyrics/palette?track=' : '/media/lyrics?track=') + encodeURIComponent(track), undefined, wifi,
+      controller, () => current).then(data => {
+      if (current) setResult({ track, data });
+    }).catch(() => {
+      if (current) setResult({ track, data: { status: 'offline' } });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [palette, track]);
+  return track && result?.track === track ? result.data : null;
 }
 
 export async function send(path, fields) {
