@@ -97,6 +97,56 @@ python3 phonedeck.py --usb
 
 [Build the APK from source](docs/guide.md#install-the-standalone-android-app) · [Desktop compatibility](docs/guide.md#desktop-compatibility) · [Troubleshooting USB development](docs/guide.md#develop-on-android-over-usb) · [Monitor setup](docs/guide.md#monitor-control)
 
+## Start the desktop bridge at sign-in
+
+Run the commands from your PhoneDeck checkout. These entries start the bridge in USB mode at your next desktop sign-in.
+
+### Linux (GNOME, KDE Plasma, and other XDG desktops)
+
+```sh
+autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+mkdir -p "$autostart"
+cat > "$autostart/phonedeck.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=PhoneDeck
+Exec="$(command -v python3)" "$(pwd)/phonedeck.py"
+Terminal=false
+EOF
+```
+
+To remove it from future sign-ins, run:
+
+```sh
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/phonedeck.desktop"
+```
+
+### Windows (experimental)
+
+Use PowerShell from the Windows branch checkout after creating the virtual environment in the Windows setup guide.
+
+```powershell
+$root = (Get-Location).Path
+$python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+$bridge = (Resolve-Path '.\phonedeck.py').Path
+$startup = [Environment]::GetFolderPath('Startup')
+$shell = New-Object -ComObject WScript.Shell
+$shortcut = $shell.CreateShortcut((Join-Path $startup 'PhoneDeck.lnk'))
+$shortcut.TargetPath = $python
+$shortcut.Arguments = '"' + $bridge + '"'
+$shortcut.WorkingDirectory = $root
+$shortcut.Save()
+```
+
+To remove it from future sign-ins, run:
+
+```powershell
+$startup = [Environment]::GetFolderPath('Startup')
+Remove-Item -LiteralPath (Join-Path $startup 'PhoneDeck.lnk')
+```
+
+Removing the entry takes effect at the next sign-in. Sign out to stop a bridge that is already running from autostart.
+
 ## Screenshots
 
 ### App Dock and backgrounds
