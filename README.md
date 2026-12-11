@@ -8,8 +8,12 @@
   <p>Launch apps, control music, and keep an eye on your PC from a screen that already fits on your desk.</p>
 
   <p>
-    <a href="https://github.com/VMadhav007/PhoneDeck/releases/download/version1/application-e7f6832d-b356-4f09-af53-194a7eaf823c.apk"><strong>Download Android APK</strong></a>
-    &nbsp;·&nbsp;
+    <a href="https://github.com/VMadhav007/PhoneDeck/releases/download/version1/application-e7f6832d-b356-4f09-af53-194a7eaf823c.apk">
+      <img src="https://img.shields.io/badge/Download-Android_APK-238636?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Android APK" width="260">
+    </a>
+  </p>
+
+  <p>
     <a href="#installation">Installation</a>
     &nbsp;·&nbsp;
     <a href="#screenshots">Screenshots</a>
