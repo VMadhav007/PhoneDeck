@@ -44,6 +44,8 @@ PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Androi
 
 **Linux is currently the supported desktop platform.** PhoneDeck runs on your Android phone and connects to the Python bridge on your Linux PC over USB or local Wi-Fi.
 
+**Windows preview.** The experimental Windows bridge still needs testing on Windows. Anyone is welcome to try it and share feedback. [Windows branch](https://github.com/VMadhav007/PhoneDeck/tree/codex/windows-compatibility) · [Windows setup and feature availability](https://github.com/VMadhav007/PhoneDeck/blob/codex/windows-compatibility/docs/guide.md#windows-setup)
+
 ### 1. Install the Android app
 
 [Download the APK directly](https://github.com/VMadhav007/PhoneDeck/releases/download/version1/application-e7f6832d-b356-4f09-af53-194a7eaf823c.apk) or find it under **Assets** on the [GitHub release page](https://github.com/VMadhav007/PhoneDeck/releases/tag/version1). Open the downloaded APK on your phone and allow installation from your browser or file manager if Android prompts you. The APK runs directly from the Android launcher.
