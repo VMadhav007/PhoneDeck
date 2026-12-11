@@ -22,9 +22,11 @@
     &nbsp;·&nbsp;
     <a href="https://github.com/VMadhav007/PhoneDeck"><strong>★ Star on GitHub</strong></a>
   </p>
-
-  <p><img src="docs/media/dock.webp" alt="PhoneDeck's landscape App Dock on Android, connected to Linux, with shortcuts for Terminal, Spotify, Task Manager, and more" width="100%"></p>
 </div>
+
+## Demo
+
+https://github.com/user-attachments/assets/f49a7c27-8be3-4c81-afc2-6d925b721a72
 
 ## What you can do
 
@@ -96,6 +98,8 @@ python3 phonedeck.py --usb
 ## Screenshots
 
 ### App Dock and backgrounds
+
+![PhoneDeck's App Dock connected to a Linux PC](docs/media/dock.webp)
 
 | Expanded App Dock | Background picker |
 | :---: | :---: |
