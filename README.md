@@ -10,6 +10,8 @@
   <p>
     <a href="#quick-start"><strong>Try PhoneDeck</strong></a>
     &nbsp;·&nbsp;
+    <a href="#screenshots">Screenshots</a>
+    &nbsp;·&nbsp;
     <a href="docs/guide.md">Setup guide</a>
     &nbsp;·&nbsp;
     <a href="CONTRIBUTING.md">Contribute</a>
@@ -17,7 +19,7 @@
     <a href="https://github.com/VMadhav007/PhoneDeck"><strong>★ Star on GitHub</strong></a>
   </p>
 
-  <p><img src="docs/media/phonedeck-hero.webp" alt="PhoneDeck's landscape App Dock on Android, connected to Linux, with shortcuts for Terminal, Spotify, Task Manager, and more" width="100%"></p>
+  <p><img src="docs/media/dock.webp" alt="PhoneDeck's landscape App Dock on Android, connected to Linux, with shortcuts for Terminal, Spotify, Task Manager, and more" width="100%"></p>
 </div>
 
 ## What you can do
@@ -31,15 +33,6 @@
 | **Clock & media** | Leave a fullscreen clock on your desk, start a Pomodoro, or display your own photos, GIFs, and videos. |
 
 PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your Linux desktop session.
-
-<details>
-<summary>See the Clock and Media views</summary>
-
-| Fullscreen clock | Media panel |
-| --- | --- |
-| ![PhoneDeck's fullscreen clock with large blue digits over a custom background](docs/media/phonedeck-clock.webp) | ![PhoneDeck's Media panel with a landscape image and library and fullscreen controls](docs/media/phonedeck-media.webp) |
-
-</details>
 
 ## Quick start
 
@@ -57,6 +50,60 @@ The command starts the desktop bridge and Metro, forwards both over USB, and ope
 **Want PhoneDeck in your Android launcher?** Build a [standalone APK](docs/guide.md#install-the-standalone-android-app), then connect it over [USB](docs/guide.md#connect-the-installed-app-to-your-pc) or [Wi-Fi](docs/guide.md#connect-over-wi-fi).
 
 [Desktop compatibility](docs/guide.md#desktop-compatibility) · [Troubleshooting USB development](docs/guide.md#develop-on-android-over-usb) · [Monitor setup](docs/guide.md#monitor-control)
+
+## Screenshots
+
+<details>
+<summary><strong>App Dock and background picker</strong></summary>
+
+| Expanded Dock | Background picker |
+| --- | --- |
+| ![Expanded App Dock with desktop shortcuts and the navigation bar tucked away](docs/media/dock-expanded.webp) | ![Background picker with two illustrated backgrounds and an Add art button](docs/media/background-picker.webp) |
+
+</details>
+
+<details>
+<summary><strong>Monitor controls and system metrics</strong></summary>
+
+![Monitor presets and brightness controls](docs/media/monitor-controls.webp)
+
+| Metrics overview | Process usage |
+| --- | --- |
+| ![System metrics for CPU, GPU, memory, and network activity](docs/media/metrics-overview.webp) | ![Grouped processes ranked by CPU usage, with memory usage shown for each group](docs/media/metrics-processes.webp) |
+
+</details>
+
+<details>
+<summary><strong>Fullscreen clock faces</strong></summary>
+
+| Seconds ring | Flip |
+| --- | --- |
+| ![Digital clock surrounded by seconds markers](docs/media/clock-seconds-ring.webp) | ![Flip clock with separate hour, minute, and second cards](docs/media/clock-flip.webp) |
+| **Analog** | **World map** |
+| ![Analog clock with hour and minute hands and a day and date display](docs/media/clock-analog.webp) | ![Digital time beside a dotted world map](docs/media/clock-world-map.webp) |
+
+**Digital**
+
+![Fullscreen digital clock with oversized blue digits](docs/media/clock-digital.webp)
+
+</details>
+
+<details>
+<summary><strong>Media library and fullscreen playback</strong></summary>
+
+| Media panel | Media library |
+| --- | --- |
+| ![Media panel showing artwork with library and fullscreen buttons](docs/media/media-panel.webp) | ![Media library with six thumbnails and an Add media button](docs/media/media-library.webp) |
+
+**Fullscreen media examples**
+
+![Blue manga collage displayed edge to edge](docs/media/media-fullscreen-manga.webp)
+
+| Monochrome illustration | Cherry blossom illustration |
+| --- | --- |
+| ![Black-and-white illustration with two hands holding swords](docs/media/media-fullscreen-monochrome.webp) | ![Illustrated character standing beneath cherry blossoms](docs/media/media-fullscreen-blossoms.webp) |
+
+</details>
 
 ## Contribute
 
