@@ -8,13 +8,13 @@
   <p>Launch apps, control music, and keep an eye on your PC from a screen that already fits on your desk.</p>
 
   <p>
-    <a href="#quick-start"><strong>Try PhoneDeck</strong></a>
+    <a href="https://github.com/VMadhav007/PhoneDeck/releases/download/version1/application-e7f6832d-b356-4f09-af53-194a7eaf823c.apk"><strong>Download Android APK</strong></a>
+    &nbsp;·&nbsp;
+    <a href="#installation">Installation</a>
     &nbsp;·&nbsp;
     <a href="#screenshots">Screenshots</a>
     &nbsp;·&nbsp;
     <a href="docs/guide.md">Setup guide</a>
-    &nbsp;·&nbsp;
-    <a href="CONTRIBUTING.md">Contribute</a>
     &nbsp;·&nbsp;
     <a href="https://github.com/VMadhav007/PhoneDeck"><strong>★ Star on GitHub</strong></a>
   </p>
@@ -34,22 +34,60 @@
 
 PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your Linux desktop session.
 
-## Quick start
+## Installation
 
-Start with **Expo Go over USB**. On your Linux PC, install Python 3, Node.js 22.13+ from the Node 22 line, and Android Platform Tools (`adb`). On the phone, install [Expo Go for SDK 58](https://expo.dev/go), enable USB debugging, connect a data cable, and accept the debugging prompt.
+**Linux is currently the supported desktop platform.** PhoneDeck runs on your Android phone and connects to the Python bridge on your Linux PC over USB or local Wi-Fi.
+
+### 1. Install the Android app
+
+[Download the APK directly](https://github.com/VMadhav007/PhoneDeck/releases/download/version1/application-e7f6832d-b356-4f09-af53-194a7eaf823c.apk) or find it under **Assets** on the [GitHub release page](https://github.com/VMadhav007/PhoneDeck/releases/tag/version1). Open the downloaded APK on your phone and allow installation from your browser or file manager if Android prompts you. The APK runs directly from the Android launcher.
+
+### 2. Set up the desktop bridge
+
+On your Linux PC, install Git and Python 3. For USB, also install Android Platform Tools (`adb`). On Debian or Ubuntu, run:
+
+```sh
+sudo apt update
+sudo apt install git python3 adb
+```
+
+Clone PhoneDeck and enter the repository directory:
 
 ```sh
 git clone https://github.com/VMadhav007/PhoneDeck.git
 cd PhoneDeck
+```
+
+### 3. Connect your phone
+
+**USB.** Enable USB debugging on Android, plug the phone in with a data cable, and accept the debugging prompt. Run these commands from the PhoneDeck directory as your normal desktop user:
+
+```sh
+adb devices
+python3 phonedeck.py
+```
+
+Your phone should appear as `device` in the first command's output. Leave the bridge running and open PhoneDeck on Android. The bridge sets up USB forwarding automatically.
+
+**Wi-Fi.** Connect both devices to the same trusted local network. Find the PC's LAN IPv4 address, then start the bridge with that address in place of `192.168.1.42`:
+
+```sh
+ip -br -4 address
+python3 phonedeck.py --wifi 192.168.1.42
+```
+
+In PhoneDeck, open the three-dot menu and choose **Desktop connection**. Enter the address and pairing key shown by the bridge, then tap **Connect over Wi-Fi**.
+
+### Optional development setup
+
+To preview the app from source, install Node.js 22.13 or later from the Node 22 line and [Expo Go for SDK 58](https://expo.dev/go) on Android. Connect the phone over USB with debugging enabled, then run from the repository root:
+
+```sh
 npm ci --prefix mobile
 python3 phonedeck.py --usb
 ```
 
-The command starts the desktop bridge and Metro, forwards both over USB, and opens PhoneDeck on your phone. Leave the terminal running while you use the preview.
-
-**Want PhoneDeck in your Android launcher?** Build a [standalone APK](docs/guide.md#install-the-standalone-android-app), then connect it over [USB](docs/guide.md#connect-the-installed-app-to-your-pc) or [Wi-Fi](docs/guide.md#connect-over-wi-fi).
-
-[Desktop compatibility](docs/guide.md#desktop-compatibility) · [Troubleshooting USB development](docs/guide.md#develop-on-android-over-usb) · [Monitor setup](docs/guide.md#monitor-control)
+[Build the APK from source](docs/guide.md#install-the-standalone-android-app) · [Desktop compatibility](docs/guide.md#desktop-compatibility) · [Troubleshooting USB development](docs/guide.md#develop-on-android-over-usb) · [Monitor setup](docs/guide.md#monitor-control)
 
 ## Screenshots
 
@@ -99,12 +137,6 @@ The command starts the desktop bridge and Metro, forwards both over USB, and ope
 | Monochrome illustration | Cherry blossom illustration |
 | :---: | :---: |
 | ![Black-and-white illustration of hands holding swords](docs/media/media-fullscreen-monochrome.webp) | ![Illustrated character standing beneath cherry blossoms](docs/media/media-fullscreen-blossoms.webp) |
-
-## Contribute
-
-Try PhoneDeck on your Linux setup and share what works. Compatibility reports, accessibility fixes, UI improvements, and documentation PRs are welcome. The [contribution guide](CONTRIBUTING.md) shows where to start and what to include in a report or PR.
-
-If PhoneDeck gives your spare phone a place on your desk, **star the repository** so more Linux and Android users can find it.
 
 ## License
 
