@@ -53,57 +53,52 @@ The command starts the desktop bridge and Metro, forwards both over USB, and ope
 
 ## Screenshots
 
-<details>
-<summary><strong>App Dock and background picker</strong></summary>
+### App Dock and backgrounds
 
-| Expanded Dock | Background picker |
-| --- | --- |
-| ![Expanded App Dock with desktop shortcuts and the navigation bar tucked away](docs/media/dock-expanded.webp) | ![Background picker with two illustrated backgrounds and an Add art button](docs/media/background-picker.webp) |
+| Expanded App Dock | Background picker |
+| :---: | :---: |
+| ![Expanded App Dock with the navigation bar tucked away](docs/media/dock-expanded.webp) | ![Background picker with two illustrated scenes and an Add art button](docs/media/background-picker.webp) |
 
-</details>
+### Monitor and system metrics
 
-<details>
-<summary><strong>Monitor controls and system metrics</strong></summary>
+<p align="center">
+  <img src="docs/media/monitor-controls.webp" alt="Monitor presets and brightness slider" width="100%">
+  <br><em>Monitor presets and brightness</em>
+</p>
 
-![Monitor presets and brightness controls](docs/media/monitor-controls.webp)
+| System overview | Process usage |
+| :---: | :---: |
+| ![Live CPU, GPU, memory, and network readings](docs/media/metrics-overview.webp) | ![Grouped processes ranked by CPU usage, with memory usage alongside](docs/media/metrics-processes.webp) |
 
-| Metrics overview | Process usage |
-| --- | --- |
-| ![System metrics for CPU, GPU, memory, and network activity](docs/media/metrics-overview.webp) | ![Grouped processes ranked by CPU usage, with memory usage shown for each group](docs/media/metrics-processes.webp) |
+### Fullscreen clock faces
 
-</details>
+<p align="center">
+  <img src="docs/media/clock-digital.webp" alt="Fullscreen clock with oversized blue digits over an illustrated storefront" width="100%">
+  <br><em>Digital clock</em>
+</p>
 
-<details>
-<summary><strong>Fullscreen clock faces</strong></summary>
-
-| Seconds ring | Flip |
-| --- | --- |
+| Seconds ring | Flip clock |
+| :---: | :---: |
 | ![Digital clock surrounded by seconds markers](docs/media/clock-seconds-ring.webp) | ![Flip clock with separate hour, minute, and second cards](docs/media/clock-flip.webp) |
-| **Analog** | **World map** |
+
+| Analog clock | World map |
+| :---: | :---: |
 | ![Analog clock with hour and minute hands and a day and date display](docs/media/clock-analog.webp) | ![Digital time beside a dotted world map](docs/media/clock-world-map.webp) |
 
-**Digital**
-
-![Fullscreen digital clock with oversized blue digits](docs/media/clock-digital.webp)
-
-</details>
-
-<details>
-<summary><strong>Media library and fullscreen playback</strong></summary>
+### Media library and fullscreen playback
 
 | Media panel | Media library |
-| --- | --- |
-| ![Media panel showing artwork with library and fullscreen buttons](docs/media/media-panel.webp) | ![Media library with six thumbnails and an Add media button](docs/media/media-library.webp) |
+| :---: | :---: |
+| ![Media panel displaying artwork with library and fullscreen buttons](docs/media/media-panel.webp) | ![Media library with six thumbnails and an Add media button](docs/media/media-library.webp) |
 
-**Fullscreen media examples**
-
-![Blue manga collage displayed edge to edge](docs/media/media-fullscreen-manga.webp)
+<p align="center">
+  <img src="docs/media/media-fullscreen-manga.webp" alt="Blue manga collage displayed edge to edge" width="100%">
+  <br><em>Fullscreen playback</em>
+</p>
 
 | Monochrome illustration | Cherry blossom illustration |
-| --- | --- |
-| ![Black-and-white illustration with two hands holding swords](docs/media/media-fullscreen-monochrome.webp) | ![Illustrated character standing beneath cherry blossoms](docs/media/media-fullscreen-blossoms.webp) |
-
-</details>
+| :---: | :---: |
+| ![Black-and-white illustration of hands holding swords](docs/media/media-fullscreen-monochrome.webp) | ![Illustrated character standing beneath cherry blossoms](docs/media/media-fullscreen-blossoms.webp) |
 
 ## Contribute
 
