@@ -98,7 +98,8 @@ class TrackLyrics:
 
 
 class PlaybackFeed:
-    def __init__(self):
+    def __init__(self, media=desktop_media):
+        self.media = media
         self.changed = Condition()
         self.sample_lock = Lock()
         self.epoch = secrets.token_hex(6)
@@ -164,11 +165,13 @@ class PlaybackFeed:
 
     def wait(self, since):
         with self.changed:
-            if self.worker is None and not self.closed:
+            if self.media is desktop_media and self.worker is None and not self.closed:
                 self.worker = Thread(target=self._listen, name="PhoneDeck MPRIS", daemon=True)
                 self.worker.start()
             if since == self._token() and self.reading:
                 period = PLAYING_CORRECTION if self.reading.get("status") == "Playing" else IDLE_CORRECTION
+                if self.media is not desktop_media:
+                    period = 2  # Poll desktop players without an MPRIS signal listener.
                 delay = max(0, period - (monotonic() - self.reading_at))
                 self.changed.wait_for(lambda: self.closed or since != self._token(), timeout=delay)
         with self.sample_lock:
@@ -176,7 +179,7 @@ class PlaybackFeed:
                 token = self._token()
                 if (self.reading and token == self.reading["event"] and monotonic() - self.reading_at < 0.25):
                     return self.reading
-            state = desktop_media.state()
+            state = self.media.state()
             state["event"] = token
             track_id = None
             if state.get("player") and state.get("title") != "Unknown track":

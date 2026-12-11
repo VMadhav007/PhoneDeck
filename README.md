@@ -3,7 +3,7 @@
 
   <h1>PhoneDeck</h1>
 
-  <p><strong>Turn a spare Android phone into a control deck for Linux.</strong></p>
+  <p><strong>Turn a spare Android phone into a control deck for your PC.</strong></p>
 
   <p>Launch apps, control music, and keep an eye on your PC from a screen that already fits on your desk.</p>
 
@@ -35,14 +35,14 @@ https://github.com/user-attachments/assets/f49a7c27-8be3-4c81-afc2-6d925b721a72
 | **App Dock** | Launch desktop apps and switch Wi-Fi, Bluetooth, and audio devices. |
 | **Music & lyrics** | Control desktop playback and volume, and follow synced lyrics in fullscreen when available. |
 | **Metrics & processes** | Watch live system readings, inspect resource usage, and end eligible processes. |
-| **Trackpad & monitor** | Move the pointer from your phone on GNOME and adjust brightness on a compatible Lenovo Legion R24e. |
+| **Trackpad & monitor** | Move the pointer on GNOME or Windows. On Linux, adjust brightness on a compatible Lenovo Legion R24e. |
 | **Clock & media** | Leave a fullscreen clock on your desk, start a Pomodoro, or display your own photos, GIFs, and videos. |
 
-PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your Linux desktop session.
+PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your desktop session.
 
 ## Installation
 
-**Linux is currently the supported desktop platform.** PhoneDeck runs on your Android phone and connects to the Python bridge on your Linux PC over USB or local Wi-Fi.
+Linux setup is below. This branch also includes an **experimental Windows bridge** for music, volume, trackpad, shortcuts, and system readings. For PowerShell commands and feature availability, see the [Windows setup guide](docs/guide.md#windows-setup).
 
 ### 1. Install the Android app
 

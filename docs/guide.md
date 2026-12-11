@@ -73,7 +73,39 @@ If Expo Go reports `Failed to fetch` or a download error, close its old preview 
 
 ## Desktop compatibility
 
-Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires the Linux DDC/CI setup below. On Windows the bridge has basic Dock shortcuts for Files, Notepad, and Calculator, but the Music, Metrics, Processes, Monitor, and Mouse panels currently rely on Linux desktop services. The Clock features run on the Android phone.
+The Linux bridge uses GNOME for Mouse and DDC/CI for the Lenovo R24e Monitor panel. Clock, alarms, wallpapers, and the personal media library run on Android with either desktop.
+
+### Windows setup
+
+Windows support on this branch is experimental and has been reviewed statically. Use a signed-in Windows 10 (version 1809 or newer) or Windows 11 desktop and 64-bit Python 3.12. From a checkout of this branch, open PowerShell in the repository root and run these commands as your normal desktop user.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt
+```
+
+**USB.** Install Android SDK Platform Tools, add the directory containing `adb.exe` to your PATH, and enable USB debugging on the phone. Connect the cable and accept the authorization prompt. If Windows does not recognize the phone, install its manufacturer's ADB driver.
+
+```powershell
+adb devices
+.\.venv\Scripts\python.exe phonedeck.py
+```
+
+When the phone appears as `device`, open PhoneDeck on Android and leave the bridge running. To preview this branch's Android source in Expo Go, follow the Node and Expo prerequisites above, run `npm.cmd ci --prefix mobile`, and start the same Python command with `--usb`.
+
+**Wi-Fi.** Use `ipconfig` to find the active adapter's IPv4 address. Substitute it below, then enter the printed address and pairing key in **Desktop connection** on the phone. If Windows Firewall prompts, allow Python on the trusted private network.
+
+```powershell
+.\.venv\Scripts\python.exe phonedeck.py --wifi 192.168.1.42
+```
+
+| Panel | Windows behavior |
+| --- | --- |
+| Dock | Launch apps, lock the desktop, mute audio, or open Windows Settings for Wi-Fi, Bluetooth, and sound devices. Radio toggles and in-app device pickers are Linux features. |
+| Music | Read the active Windows media session, control playback and seeking when the player allows them, and adjust default output volume. Synced lyrics need a title, artist, duration, and a matching LRCLIB entry. Album artwork and cover palettes are Linux features. |
+| Mouse | Move, left-click, right-click, and scroll in ordinary desktop windows. Windows restricts input to elevated windows and the secure desktop. |
+| Metrics and processes | View CPU, RAM, network rates, and read-only process groups. Process RAM is the Windows working set. Use the Android app from this branch to display and sort that RAM metric. GPU, temperature, and power counters are Linux features. |
+| Monitor | R24e brightness and picture presets require the Linux bridge. |
 
 ## Phone and desktop behavior
 

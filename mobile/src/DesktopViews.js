@@ -324,7 +324,7 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
   const { contentWidth, fontScale } = useDeckLayout();
   const columns = contentWidth >= 540 && fontScale < 1.4 ? 2 : 1;
   const compact = contentWidth / columns < 300;
-  const hasCurrentRam = data?.ramMetric === 'resident-minus-shared';
+  const hasCurrentRam = data?.ramMetric === 'resident-minus-shared' || data?.ramMetric === 'working-set';
   const activeSort = hasCurrentRam ? sort : 'cpu';
   const formatRam = useCallback(({ ram, ramComplete }) =>
     processMemory(hasCurrentRam ? ram : null, ramComplete === false), [hasCurrentRam]);

@@ -4,13 +4,11 @@ import json
 import os
 from contextlib import ExitStack, closing
 
-from pc_processes import Processes
 import desktop_devices
-import pc_metrics
 import desktop_media
 import desktop_radios
 from desktop_monitor import Monitor, MonitorError, MonitorConflict
-from desktop_mouse import Mouse, MouseError
+from desktop_mouse import MouseError
 from desktop_playback import PlaybackFeed
 import secrets
 import socket
@@ -23,14 +21,23 @@ from urllib.parse import parse_qs, urlsplit
 
 from usb import METRO_PORT, maintain_usb_forward, run_usb
 
+if sys.platform == "win32":
+    from windows_bridge import media as playback, shortcuts as windows_shortcuts
+    from windows_bridge.mouse import Mouse
+    try:
+        from windows_bridge.metrics import Metrics, Processes
+    except ImportError:
+        Metrics = Processes = None
+else:
+    from desktop_mouse import Mouse
+    from pc_metrics import Metrics
+    from pc_processes import Processes
+    playback = desktop_media
+
 # Each entry is a button label followed by the desktop command and its arguments.
 radio_settings = {}
 if sys.platform == "win32":
-    apps = {
-        "Files": ["explorer.exe", str(Path.home())],
-        "Notepad": ["notepad.exe"],
-        "Calculator": ["calc.exe"],
-    }
+    apps = windows_shortcuts.available
 elif sys.platform == "darwin":
     apps = {
         "Files": ["open", str(Path.home())],
@@ -123,7 +130,7 @@ class Panel(BaseHTTPRequestHandler):
                 shortcut = {
                     "label": label,
                     "available": bool(command) or desktop_radios.available(label),
-                    "picker": desktop_devices.picker(label),
+                    "picker": None if sys.platform == "win32" else desktop_devices.picker(label),
                     "settingsAvailable": bool(radio_settings.get(label)),
                 }
                 if self.path == "/connection?radios=1" and label in radio_settings:
@@ -135,20 +142,30 @@ class Panel(BaseHTTPRequestHandler):
                 "shortcuts": shortcuts,
             })
         if self.path == "/processes":
+            if self.server.processes is None:
+                return self.respond(503, {"error": "Install requirements-windows.txt for Windows process readings."})
             try:
                 return self.respond(200, self.server.processes.sample())
             except OSError:
                 return self.respond(503, {"error": "Process readings unavailable."})
         if self.path == "/metrics":
-            return self.respond(200, self.server.metrics.sample())
+            if self.server.metrics is None:
+                return self.respond(503, {"error": "Install requirements-windows.txt for Windows system readings."})
+            try:
+                readings = self.server.metrics.sample()
+            except OSError:
+                return self.respond(503, {"error": "System readings unavailable."})
+            return self.respond(200, readings)
         if self.path == "/monitor":
+            if sys.platform == "win32":
+                return self.respond(503, {"error": "R24e monitor controls require the Linux bridge."})
             try:
                 return self.respond(200, self.server.monitor.state())
             except MonitorError as error:
                 return self.respond(503, {"error": str(error)})
         if self.path == "/media":
             try:
-                return self.respond(200, desktop_media.state())
+                return self.respond(200, playback.state())
             except desktop_media.MediaError as error:
                 return self.respond(503, {"error": str(error)})
         if self.path.startswith("/media/"):
@@ -184,6 +201,8 @@ class Panel(BaseHTTPRequestHandler):
         if fields.get("token") != [self.server.token]:
             return self.respond(403, {"error": "The desktop bridge restarted. Try again."})
         if self.path == "/devices":
+            if sys.platform == "win32":
+                return self.respond(503, {"error": "Choose devices in Windows Settings from the App Dock."})
             if self.server.wifi_key and fields.get("password"):
                 return self.respond(403, {"error": "Use USB to enter a new desktop Wi-Fi password."})
             try:
@@ -201,6 +220,8 @@ class Panel(BaseHTTPRequestHandler):
                 return self.respond(503, {"error": str(error)})
             return self.respond_mouse()
         if self.path == "/monitor":
+            if sys.platform == "win32":
+                return self.respond(503, {"error": "R24e monitor controls require the Linux bridge."})
             try:
                 [action] = fields.get("action", [])
                 [value] = fields.get("value", [])
@@ -212,6 +233,8 @@ class Panel(BaseHTTPRequestHandler):
             except MonitorError as error:
                 return self.respond(503, {"error": str(error)})
         if self.path == "/processes/end":
+            if sys.platform == "win32":
+                return self.respond(403, {"error": "Windows process monitoring is read-only."})
             try:
                 result = self.server.processes.end(fields.get("group", [""])[0], fields.get("target", []))
             except ValueError:
@@ -219,7 +242,7 @@ class Panel(BaseHTTPRequestHandler):
             return self.respond(200, result)
         if self.path == "/media":
             try:
-                desktop_media.command(fields)
+                playback.command(fields)
             except ValueError:
                 return self.respond(400, {"error": "Invalid media command."})
             except desktop_media.MediaError as error:
@@ -229,6 +252,17 @@ class Panel(BaseHTTPRequestHandler):
 
         label = fields.get("app", [""])[0]
         action = fields.get("action", ["open"])
+        if sys.platform == "win32":
+            if action != ["open"] or not apps.get(label):
+                return self.respond(400, {"error": "Unknown Windows shortcut or action."})
+            try:
+                message = windows_shortcuts.launch(label)
+            except desktop_media.MediaError as error:
+                return self.respond(503, {"error": str(error)})
+            except OSError as error:
+                print(error, file=sys.stderr)
+                return self.respond(503, {"error": f"Windows could not open {label}."})
+            return self.respond(200, {"message": message})
         if action == ["settings"]:
             command = radio_settings.get(label)
             if not command:
@@ -297,11 +331,11 @@ def main():
     with ExitStack() as stack:
         server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", args.port), Panel))
         mouse = stack.enter_context(closing(Mouse()))
-        server.processes = Processes()
-        server.metrics = pc_metrics.Metrics()
-        server.monitor = Monitor()
+        server.processes = Processes() if Processes else None
+        server.metrics = Metrics() if Metrics else None
+        server.monitor = None if sys.platform == "win32" else Monitor()
         server.mouse = mouse
-        server.playback = stack.enter_context(closing(PlaybackFeed()))
+        server.playback = stack.enter_context(closing(PlaybackFeed(playback)))
         server.token = secrets.token_hex(32)
         server.wifi_key = None
         if args.wifi:
