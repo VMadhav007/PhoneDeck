@@ -14,6 +14,7 @@ MAX_RECORD = 512 * 1024
 MAX_CACHE_ENTRIES = 128
 MAX_LINES = 600
 MAX_WORDS = 80
+CACHE_VERSION = 2
 TIME = r"(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?"
 LINE_TAG = re.compile(r"\[" + TIME + r"\]")
 WORD_TAG = re.compile(r"<" + TIME + r">")
@@ -82,7 +83,7 @@ def lyricsfile_rows(source):
         yield row["start_ms"], row.get("end_ms"), row["text"].strip(), words
 
 
-def estimate_words(text, start, end):
+def legacy_estimated_words(text, start, end):
     tokens = re.findall(r"\S+\s*", text)
     if len(tokens) > MAX_WORDS:
         return []
@@ -122,7 +123,7 @@ def normalize(rows, duration):
             until = min(next_at, until) if type(until) is int and until > at else next_at
             timed.append((at, until, chunk))
         if "".join(word[2] for word in timed).split() != text.split():
-            timed = estimate_words(text, start, end)
+            timed = []
         result.append({"start": start, "end": end, "text": text, "words": timed})
     return result if any(row["text"] for row in result) else []
 
@@ -145,6 +146,16 @@ class Lyrics:
             if len(body) <= MAX_RECORD:
                 result = json.loads(body)
                 if isinstance(result, dict) and result.get("status") == "ready" and isinstance(result.get("lines"), list):
+                    if result.pop("version", None) != CACHE_VERSION:
+                        # Older caches stored estimated and supplied timings in the same format.
+                        for line in result["lines"]:
+                            if not isinstance(line, dict) or not isinstance(line.get("text"), str):
+                                continue
+                            start, end = line.get("start"), line.get("end")
+                            if type(start) is int and type(end) is int:
+                                estimated = legacy_estimated_words(line["text"], start, end)
+                                if line.get("words") == [list(word) for word in estimated]:
+                                    line["words"] = []
                     return result
         except (OSError, ValueError):
             pass
@@ -192,7 +203,7 @@ class Lyrics:
         if not lines:
             return {"status": "unavailable"}
         result = {"status": "ready", "lines": lines}
-        self.save(path, result)
+        self.save(path, {**result, "version": CACHE_VERSION})
         return result
 
     def save(self, path, result):

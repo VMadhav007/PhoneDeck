@@ -2,13 +2,10 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Slider from '@react-native-community/slider';
-import PagerView from 'react-native-pager-view';
 import { send, usePlayback } from './bridge';
 import { DotMeter, PixelGrid } from './Indicators';
 import { PixelPressable, PixelView } from './PixelBorder';
 import { elapsed, fonts, Icon, themes, useTheme } from './ui';
-import VinylFace from './VinylFace';
-import LyricsMode from './LyricsMode';
 
 function useRecorderTheme() {
   const { mode } = useTheme();
@@ -75,12 +72,16 @@ function TransportKey({ label, icon, disabled, onPress, primary }) {
   );
 }
 
+const TrackArtwork = memo(function TrackArtwork({ uri, trackKey, onError }) {
+  const { local } = useRecorderTheme();
+  return <Image source={{ uri }} style={local.artwork} accessible={false}
+    recyclingKey={trackKey || uri} cachePolicy="none" onError={() => onError(uri)} />;
+});
+
 export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled,
   lyricsOpen, setLyricsOpen, reduceMotion }) {
   const { styles } = useTheme();
   const { recorder, local } = useRecorderTheme();
-  const pager = useRef(null);
-  const [face, setFace] = useState(0);
   const [interacting, setInteracting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seekPreview, setSeekPreview] = useState(null);
@@ -101,11 +102,6 @@ export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled
   const commandDisabled = busy || interacting;
   const problem = error || feedError;
   const closeLyrics = useCallback(() => setLyricsOpen(false), [setLyricsOpen]);
-
-  const setFaceSwipeEnabled = useCallback(enabled => {
-    pager.current?.setScrollEnabled(enabled);
-    setSwipeEnabled(enabled);
-  }, [setSwipeEnabled]);
 
   useEffect(() => {
     setSeekPreview(null);
@@ -144,20 +140,24 @@ export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled
   function seekControl() {
     return <MediaSlider key={'position:' + (player.track || '')} label="Playback position" dotted reading={data}
       value={Math.min(length, player.position || 0)} maximum={length}
-      disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
+      disabled={!player.seek || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
       onPreview={previewSeek} onCancel={cancelSlider} onCommit={commitSeek} />;
   }
 
   if (lyricsOpen) {
-    return visible ? (
+    if (!visible || !active) return null;
+    const LyricsMode = require('./LyricsMode').default;
+    return (
       <Modal hardwareAccelerated statusBarTranslucent navigationBarTranslucent onRequestClose={closeLyrics}>
         <LyricsMode key={player.trackKey || 'none'} active={active} player={player}
-          problem={problem} reduceMotion={reduceMotion} />
+          problem={problem} reduceMotion={reduceMotion}
+          onTogglePlayback={active && player.toggle && !commandDisabled ?
+            () => command(playing ? 'Pause' : 'Play') : undefined} />
       </Modal>
-    ) : null;
+    );
   }
 
-  const recorderFace = (
+  return (
     <ScrollView style={local.fill} contentContainerStyle={local.screen}>
       <PixelView style={local.shell}>
         <PixelView style={local.displayFrame}>
@@ -184,8 +184,7 @@ export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled
                 <Text accessibilityRole="header" style={local.title} numberOfLines={2}>{title}</Text>
                 {player.artist ? <Text style={local.artist} numberOfLines={2}>{player.artist}</Text> : null}
               </View>
-              {artwork ? <Image source={{ uri: artwork }} style={local.artwork} accessible={false}
-                recyclingKey={player.trackKey || player.art} cachePolicy="none" onError={() => setFailedArt(player.art)} /> : null}
+              {artwork ? <TrackArtwork uri={artwork} trackKey={player.trackKey} onError={setFailedArt} /> : null}
             </View>
             {seekControl()}
             <View style={[styles.split, local.trackTimes]}>
@@ -209,36 +208,13 @@ export default memo(function Music({ active, visible, canUpdate, setSwipeEnabled
           <PixelView style={local.volume}>
             <Icon name={muted ? 'volume-x' : 'volume-2'} size={24} color={recorder.keyText} />
             <MediaSlider label={desktopVolume ? 'PC output volume' : 'Player volume'} value={volume} maximum={1} reading={data}
-              disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setFaceSwipeEnabled}
+              disabled={!adjustVolume || busy} onStart={() => setInteracting(true)} setSwipeEnabled={setSwipeEnabled}
               onCancel={cancelSlider} onCommit={value => command(desktopVolume ? 'output-volume' : 'volume', value)} />
           </PixelView>
         </View>
       </PixelView>
     </ScrollView>
   );
-
-  return (
-    <PagerView ref={pager} orientation="vertical" initialPage={0} style={local.fill}
-      overScrollMode="never" offscreenPageLimit={1}
-      onPageSelected={({ nativeEvent: { position: index } }) => setFace(index)}>
-      <View collapsable={false} style={deck.page}
-        importantForAccessibility={face === 0 ? 'auto' : 'no-hide-descendants'}>
-        {recorderFace}
-      </View>
-      <View collapsable={false} style={deck.page}
-        importantForAccessibility={face === 1 ? 'auto' : 'no-hide-descendants'}>
-        <VinylFace active={active && face === 1} title={title} artist={player.artist} artwork={artwork}
-          track={player.track} position={position} startingPosition={player.position || 0} length={length}
-          seekable={player.seek && !busy} problem={problem} onArtworkError={() => setFailedArt(player.art)}
-          setSwipeEnabled={setFaceSwipeEnabled} onStart={() => setInteracting(true)}
-          onPreview={previewSeek} onCancel={cancelSlider} onCommit={commitSeek} />
-      </View>
-    </PagerView>
-  );
-});
-
-const deck = StyleSheet.create({
-  page: { width: '100%', height: '100%' },
 });
 
 function makeRecorderTheme({ colors, styles }) {

@@ -28,7 +28,7 @@ const dockSideInset = 14;
 export const Dock = memo(function Dock({ active, canUpdate, reduceMotion }) {
   const { mode, colors, styles } = useTheme();
   const local = viewStyles[mode];
-  const connection = useFeed('/connection?radios=1', active, 2500, canUpdate);
+  const connection = useFeed('/connection?radios=1', active, 2500, canUpdate, { skipUnchanged: true });
   const { contentWidth, fontScale, landscape } = useDeckLayout();
   const [viewportHeight, setViewportHeight] = useState(0);
   const launching = useRef(false);
@@ -212,13 +212,14 @@ export const Metrics = memo(function Metrics({ active, canUpdate }) {
   const memoryLoad = Number.isFinite(m.memoryUsed) && Number.isFinite(m.memoryTotal) && m.memoryTotal > 0
     ? 100 * m.memoryUsed / m.memoryTotal : null;
 
-  useEffect(() => {
-    if (!data) return;
+  // Commit the new reading and its chart samples in the same render.
+  if (data && history.reading !== data) {
     const samples = { cpu: data.cpu, gpu: data.gpu, memory: memoryLoad, net: data.download };
-    setHistory(previous => Object.fromEntries(Object.entries(samples).map(([key, value]) => [
-      key, Number.isFinite(value) ? [...(previous[key] || []).slice(-39), value] : [],
-    ])));
-  }, [data, memoryLoad]);
+    const nextHistory = Object.fromEntries(Object.entries(samples).map(([key, value]) => [
+      key, Number.isFinite(value) ? [...(history[key] || []).slice(-39), value] : [],
+    ]));
+    setHistory({ ...nextHistory, reading: data });
+  }
 
   const { contentWidth, fontScale, height } = useDeckLayout();
   const stack = contentWidth < 440 || fontScale >= 1.35;
@@ -329,8 +330,8 @@ export const Processes = memo(function Processes({ active, canUpdate, canOpen, r
     processMemory(hasCurrentRam ? ram : null, ramComplete === false), [hasCurrentRam]);
   const { rows, peak } = useMemo(() =>
     rankProcesses(data?.groups ?? [], activeSort, columns), [data, activeSort, columns]);
-  const group = data?.groups.find(item => item.name === selected);
-  const eligible = group?.members.filter(row => row.endable) || [];
+  const group = selected ? data?.groups.find(item => item.name === selected) : undefined;
+  const eligible = useMemo(() => group?.members.filter(row => row.endable) || [], [group]);
   useEffect(() => {
     if (!active) {
       setSelected('');

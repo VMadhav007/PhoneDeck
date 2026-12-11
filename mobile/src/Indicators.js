@@ -51,7 +51,7 @@ export const DotMeter = memo(function DotMeter({ value, height = 6, style, color
   );
 });
 
-export function DotHistory({ samples, max, bars }) {
+export const DotHistory = memo(function DotHistory({ samples, max, bars }) {
   const { colors } = useTheme();
   const visibleSamples = samples.slice(-columns);
   const measured = [];
@@ -73,4 +73,4 @@ export function DotHistory({ samples, max, bars }) {
       {latest.length > 0 && <Path d={dotPath(latest)} stroke={colors.signal} strokeWidth="3" strokeLinecap="round" />}
     </Svg>
   );
-}
+});

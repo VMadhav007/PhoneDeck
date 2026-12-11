@@ -1,8 +1,9 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import PagerView from 'react-native-pager-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Slider from '@react-native-community/slider';
+import Svg, { Text as SvgText } from 'react-native-svg';
 import ClockFace, { faceNames } from './ClockFaces';
 import FlipClockFace from './FlipClockFace';
 import SecondsRingFace from './SecondsRingFace';
@@ -68,37 +69,9 @@ function PreferenceSlider({ label, value, minimumValue = 0, onChange, setSwipeEn
 
 const pages = [faceNames[faceNames.length - 1], ...faceNames, faceNames[0]];
 
-function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHideControls, reduceMotion }) {
+const TimeFace = memo(function TimeFace({ name, now, active, faceHeight, faceInset, prefs, hideControls, reduceMotion }) {
   const { mode, styles, colors } = useTheme();
   const local = clockStyles[mode];
-  const pager = useRef(null);
-  const initialPage = useRef(faceNames.indexOf(prefs.face) + 1).current;
-  const [page, setPage] = useState(initialPage);
-  const [faceHeight, setFaceHeight] = useState(0);
-  const [now, setNow] = useState(Date.now);
-  const interval = prefs.seconds && pages[page] !== 'Analog' ? 1000 : 60000;
-  useEffect(() => {
-    if (!active) return;
-    let timer;
-    function tick() {
-      const timestamp = Date.now();
-      if (!canUpdate()) {
-        timer = setTimeout(tick, 100);
-        return;
-      }
-      setNow(timestamp);
-      timer = setTimeout(tick, interval - timestamp % interval);
-    }
-    tick();
-    return () => clearTimeout(timer);
-  }, [active, canUpdate, interval]);
-
-  function selected({ nativeEvent: { position } }) {
-    const index = faceNames.indexOf(pages[position]) + 1;
-    setPage(index);
-    if (prefs.face !== pages[position]) preference('face', pages[position]);
-    if (position !== index) pager.current?.setPageWithoutAnimation(index);
-  }
   const { contentWidth, height } = useDeckLayout();
   const date = new Date(now);
   const hour = date.getHours();
@@ -108,85 +81,170 @@ function TimeFaces({ active, canUpdate, prefs, preference, hideControls, setHide
   const availableWidth = Math.min(828, contentWidth);
   const digitUnits = digits.length * digitPairWidth + (digits.length - 1) * colonWidth;
   const displayPadding = hideControls ? 40 : 72;
-  const heightLimit = !hideControls && faceHeight ? (faceHeight - 92) / 1.15 : height * .30;
+  const usableFaceHeight = faceHeight ? Math.max(1, faceHeight - 2 * faceInset) : height * 0.7;
+  const heightLimit = !hideControls && faceHeight ? (usableFaceHeight - 92) / 1.15 : height * .30;
   const size = Math.max(24, Math.min(160, height * .30, heightLimit, (availableWidth - displayPadding) / digitUnits));
   const lineHeight = Math.ceil(size * 1.15);
   const clockColors = { Orange: colors.signal, ...palette };
   const selectedColor = clockColors[prefs.theme] || palette.Silver;
   const ink = clockInk(selectedColor, prefs.theme, mode, colors, prefs.light);
 
-  const timeLabel = [digits.join(':'), period].filter(Boolean).join(' ');
-  const neighbors = [pages[page - 1], pages[page], pages[page + 1]];
-  const classic = (
-    <View pointerEvents="none" style={[local.clockFace, !hideControls && local.clockFaceInset]}>
-      {!hideControls && <View style={[styles.split, local.clockHeader]}>
-        <View style={local.clockDateGroup}>
-          <Text style={[styles.caption, local.pixelCaption]}>Local time</Text>
-          <Text style={styles.label}>{dateFormat.format(date)}</Text>
-        </View>
-        {period ? <Text style={[styles.caption, { color: ink }]}>{period}</Text> : null}
-      </View>}
-      <View style={local.digits} importantForAccessibility="no-hide-descendants">
-        {digits.map((part, index) => (
-          <React.Fragment key={index}>
-            {index > 0 && <Text allowFontScaling={false} numberOfLines={1}
-              style={[local.colon, { color: ink, fontSize: size * 0.56, width: size * colonWidth }]}>:</Text>}
-            <View style={[local.face, { width: size * digitPairWidth, height: lineHeight }]}>
-              <Text allowFontScaling={false} numberOfLines={1}
-                style={[local.digit, { color: ink, fontSize: size, lineHeight }]}>
-                {part}
-              </Text>
-            </View>
-          </React.Fragment>
-        ))}
-      </View>
-      {!hideControls && prefs.seconds && <DotMeter value={date.getSeconds() * 100 / 60}
-        style={local.secondsTrack} color={colors.muted} />}
-      {hideControls && period ? <Text style={[local.period, { color: ink }]}>{period}</Text> : null}
-    </View>
-  );
-
-  function renderFace(name, index) {
-    const isCurrent = index === page;
-    switch (name) {
-      case 'Classic':
-        return classic;
-      case 'Flip':
-        return <FlipClockFace digits={digits} period={period} dateLabel={dateFormat.format(date)}
-          width={availableWidth} height={faceHeight || height * 0.7} ink={ink}
-          animate={active && isCurrent && !reduceMotion} />;
-      case 'Seconds Ring':
-        return <SecondsRingFace date={date} time={(prefs.military ? digits[0] : hour % 12 || 12) + ':' + digits[1]}
-          period={period} accent={selectedColor} brightness={prefs.light}
-          showSeconds={prefs.seconds} fullscreen={hideControls} />;
-      default:
-        return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <ClockFace name={name} now={isCurrent ? now : Math.floor(now / 60000) * 60000} prefs={prefs} period={period}
-            active={active && isCurrent} fullscreen={hideControls}
-            accent={name === 'Analog' ? selectedColor :
-              prefs.theme === 'Silver' ? undefined : clockInk(selectedColor, prefs.theme, mode, colors, 1)} />
-        </View>;
-    }
+  if (name === 'Kubeon') {
+    return <Svg width="100%" height="68.4%" viewBox="0 0 406 100" preserveAspectRatio="none">
+      <SvgText x={203} y={94} textAnchor="middle" fontFamily="KubeonMonoBold" fontSize={100} fill={ink}>
+        {digits.slice(0, 2).join(':')}
+      </SvgText>
+    </Svg>;
   }
+  if (name === 'Classic') {
+    return (
+      <View pointerEvents="none" style={[local.clockFace, !hideControls && local.clockFaceInset]}>
+        {!hideControls && <View style={[styles.split, local.clockHeader]}>
+          <View style={local.clockDateGroup}>
+            <Text style={[styles.caption, local.pixelCaption]}>Local time</Text>
+            <Text style={styles.label}>{dateFormat.format(date)}</Text>
+          </View>
+          {period ? <Text style={[styles.caption, { color: ink }]}>{period}</Text> : null}
+        </View>}
+        <View style={local.digits} importantForAccessibility="no-hide-descendants">
+          {digits.map((part, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <Text allowFontScaling={false} numberOfLines={1}
+                style={[local.colon, { color: ink, fontSize: size * 0.56, width: size * colonWidth }]}>:</Text>}
+              <View style={[local.face, { width: size * digitPairWidth, height: lineHeight }]}>
+                <Text allowFontScaling={false} numberOfLines={1}
+                  style={[local.digit, { color: ink, fontSize: size, lineHeight }]}>
+                  {part}
+                </Text>
+              </View>
+            </React.Fragment>
+          ))}
+        </View>
+        {!hideControls && prefs.seconds && <DotMeter value={date.getSeconds() * 100 / 60}
+          style={local.secondsTrack} color={colors.muted} />}
+        {hideControls && period ? <Text style={[local.period, { color: ink }]}>{period}</Text> : null}
+      </View>
+    );
+  }
+  if (name === 'Flip') {
+    return <FlipClockFace digits={digits} period={period} dateLabel={dateFormat.format(date)}
+      width={availableWidth} height={usableFaceHeight} ink={ink} animate={active && !reduceMotion} />;
+  }
+  if (name === 'Seconds Ring') {
+    return <SecondsRingFace date={date} time={(prefs.military ? digits[0] : hour % 12 || 12) + ':' + digits[1]}
+      period={period} accent={selectedColor} brightness={prefs.light}
+      showSeconds={prefs.seconds} fullscreen={hideControls} />;
+  }
+  return <ClockFace name={name} now={now} prefs={prefs} period={period}
+    active={active} fullscreen={hideControls}
+    accent={name === 'Analog' ? selectedColor :
+      prefs.theme === 'Silver' ? undefined : clockInk(selectedColor, prefs.theme, mode, colors, 1)} />;
+});
+
+function TimeFaces({ faceInset, active, canUpdate, prefs, preference, hideControls, setHideControls, reduceMotion }) {
+  const { mode } = useTheme();
+  const local = clockStyles[mode];
+  const pager = useRef(null);
+  const initialPage = useRef(faceNames.indexOf(prefs.face) + 1).current;
+  const selectedPage = useRef(initialPage);
+  const scrolling = useRef(false);
+  const wrapFrame = useRef(null);
+  const [page, setPage] = useState(initialPage);
+  const [faceHeight, setFaceHeight] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [previewNow, setPreviewNow] = useState(now);
+  const { theme, military, seconds, light } = prefs;
+  const displayPreferences = useMemo(() => ({ theme, military, seconds, light }), [theme, military, seconds, light]);
+  const timeOnly = pages[page] === 'Kubeon';
+  const interval = prefs.seconds && !timeOnly && pages[page] !== 'Analog' ? 1000 : 60000;
+
+  useEffect(() => {
+    if (!active) {
+      scrolling.current = false;
+      return;
+    }
+    let timer;
+    function tick() {
+      const timestamp = Date.now();
+      if (scrolling.current || !canUpdate()) {
+        timer = setTimeout(tick, 100);
+        return;
+      }
+      const current = timestamp - timestamp % interval;
+      setNow(current);
+      timer = setTimeout(tick, interval - timestamp % interval);
+    }
+    tick();
+    return () => clearTimeout(timer);
+  }, [active, canUpdate, interval]);
+
+  useEffect(() => () => {
+    if (wrapFrame.current !== null) cancelAnimationFrame(wrapFrame.current);
+  }, []);
+
+  function settlePage() {
+    if (scrolling.current) return;
+    const position = selectedPage.current;
+    const index = faceNames.indexOf(pages[position]) + 1;
+    if (position !== index) {
+      if (wrapFrame.current !== null) return;
+      wrapFrame.current = requestAnimationFrame(() => {
+        wrapFrame.current = null;
+        if (!scrolling.current && selectedPage.current === position) pager.current?.setPageWithoutAnimation(index);
+      });
+      return;
+    }
+    if (position === page) return;
+    const timestamp = Date.now();
+    setPage(position);
+    setNow(timestamp);
+    setPreviewNow(timestamp);
+    preference('face', pages[position]);
+  }
+
+  function selected({ nativeEvent: { position } }) {
+    selectedPage.current = position;
+    settlePage();
+  }
+
+  function scrollStateChanged({ nativeEvent: { pageScrollState } }) {
+    if (pageScrollState === 'dragging' && !scrolling.current) setPreviewNow(Date.now());
+    scrolling.current = pageScrollState !== 'idle';
+    if (!scrolling.current) settlePage();
+  }
+
+  const date = new Date(now);
+  const hour = date.getHours();
+  const digits = [pad(prefs.military ? hour : hour % 12 || 12), pad(date.getMinutes())];
+  if (prefs.seconds && !timeOnly) digits.push(pad(date.getSeconds()));
+  const period = prefs.military ? '' : hour < 12 ? 'AM' : 'PM';
+  const timeLabel = [digits.join(':'), period].filter(Boolean).join(' ');
+  const previewMinute = previewNow - previewNow % 60000;
 
   return <PagerView ref={pager} orientation="vertical" style={local.surface} initialPage={initialPage}
     onLayout={({ nativeEvent: { layout } }) => setFaceHeight(layout.height)}
-    overScrollMode="never" offscreenPageLimit={1} onPageSelected={selected}>
+    overScrollMode="never" offscreenPageLimit={1} onPageSelected={selected} onPageScrollStateChanged={scrollStateChanged}>
     {pages.map((name, i) => (
       <View key={i} collapsable={false} style={local.page}
         importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}>
-        {neighbors.includes(name) &&
-          <Pressable accessible accessibilityRole="adjustable" accessibilityLabel={name + ' clock, ' + timeLabel}
-            accessibilityHint="Swipe up or down to change faces"
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(hideControls ? [{ name: 'activate', label: 'Show clock controls' }] : [])]}
-            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-              if (actionName === 'activate') setHideControls(false);
-              else pager.current?.setPage(page + (actionName === 'increment' ? 1 : -1));
-            }}
-            onPress={hideControls ? () => setHideControls(false) : undefined}
-            style={local.surface}>
-            {renderFace(name, i)}
-          </Pressable>}
+        <Pressable accessible accessibilityRole="adjustable" accessibilityLabel={name + ' clock, ' + timeLabel}
+          accessibilityHint="Swipe up or down to change faces"
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(hideControls ? [{ name: 'activate', label: 'Show clock controls' }] : [])]}
+          onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+            if (actionName === 'activate') setHideControls(false);
+            else {
+              setPreviewNow(Date.now());
+              pager.current?.setPage(page + (actionName === 'increment' ? 1 : -1));
+            }
+          }}
+          onPress={hideControls ? () => setHideControls(false) : undefined}
+          style={[local.surface, { paddingVertical: faceInset }]}>
+          <View pointerEvents="none" style={local.surface}>
+            <TimeFace name={name} now={i === page ? now : Math.abs(i - page) === 1 ? previewNow : previewMinute}
+              active={active && i === page} prefs={displayPreferences} faceHeight={faceHeight} faceInset={faceInset}
+              hideControls={hideControls} reduceMotion={reduceMotion} />
+          </View>
+        </Pressable>
       </View>
     ))}
   </PagerView>;
@@ -240,11 +298,11 @@ const TimeSettings = memo(function TimeSettings({ prefs, preference, setSwipeEna
 export default memo(function Clock({ bottomInset, foreground, visible, canUpdate, hideControls,
   setHideControls, setSwipeEnabled, reduceMotion }) {
   const { prefs, preference, loaded } = useClockPreferences();
-  const time = loaded && <TimeFaces active={foreground && visible} canUpdate={canUpdate} prefs={prefs} preference={preference}
+  const time = faceInset => loaded && <TimeFaces faceInset={faceInset} active={foreground && visible} canUpdate={canUpdate} prefs={prefs} preference={preference}
     hideControls={hideControls} setHideControls={setHideControls} reduceMotion={reduceMotion} />;
   const timeSettings = <TimeSettings prefs={prefs} preference={preference} setSwipeEnabled={setSwipeEnabled} />;
   return <ClockTools bottomInset={bottomInset} foreground={foreground} visible={visible} canUpdate={canUpdate} hidden={hideControls}
-    edgeToEdge={['World map', 'Analog', 'Seconds Ring'].includes(prefs.face)}
+    edgeToEdge={prefs.face === 'Kubeon' || (hideControls && ['World map', 'Analog', 'Seconds Ring'].includes(prefs.face))}
     military={prefs.military} onFullscreenChange={setHideControls} time={time} timeSettings={timeSettings} />;
 });
 

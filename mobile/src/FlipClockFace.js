@@ -1,4 +1,4 @@
-import React, { memo, useLayoutEffect, useState } from 'react';
+import React, { memo, useLayoutEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
 import { useTheme } from './ui';
 
@@ -9,6 +9,12 @@ const units = ['hours', 'minutes', 'seconds'];
 const FlipCard = memo(function FlipCard({ value, height, ink, animate }) {
   const { colors } = useTheme();
   const progress = useAnimatedValue(1);
+  const fold = useMemo(() => progress.interpolate({
+    inputRange: [0, 0.34, 0.5, 1], outputRange: [1, 0.62, 0, 0],
+  }), [progress]);
+  const unfold = useMemo(() => progress.interpolate({
+    inputRange: [0, 0.5, 0.72, 1], outputRange: [0, 0, 0.72, 1],
+  }), [progress]);
   const [frame, setFrame] = useState({ from: value, to: value });
   if (frame.to !== value || (!animate && frame.from !== value)) {
     setFrame({ from: animate ? frame.to : value, to: value });
@@ -29,8 +35,6 @@ const FlipCard = memo(function FlipCard({ value, height, ink, animate }) {
 
   const half = height / 2;
   const numeral = [local.numeral, { height, fontSize: height * 0.79, lineHeight: height, color: ink }];
-  const fold = progress.interpolate({ inputRange: [0, 0.34, 0.5, 1], outputRange: [1, 0.62, 0, 0] });
-  const unfold = progress.interpolate({ inputRange: [0, 0.5, 0.72, 1], outputRange: [0, 0, 0.72, 1] });
   const top = { top: 0, height: half, backgroundColor: colors.panelRaised };
   const bottom = { bottom: 0, height: half, backgroundColor: colors.panel };
   const prior = animate ? frame.from : value;

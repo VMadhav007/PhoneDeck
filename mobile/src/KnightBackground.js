@@ -3,6 +3,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { localVideoBuffer } from './artLibrary';
+import PausableImage from './PausableImage';
 import { themes } from './ui';
 
 function KnightLoop({ source, poster }) {
@@ -30,8 +31,8 @@ export default memo(function KnightBackground({ background, animate, allowVideo,
     style={StyleSheet.absoluteFill}>
     {background.video && animate && allowVideo
       ? <KnightLoop key={background.id} source={background.video} poster={background.poster} />
-      : background.poster && <Image key={background.id} source={background.poster}
-        autoplay={animate} contentFit="cover" style={local.poster} />}
+      : background.poster && <PausableImage key={background.id} source={background.poster}
+        playing={animate} contentFit="cover" style={local.poster} />}
     {background.id !== 'knight' && <View style={local.shade} />}
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: tint, backgroundColor: themes.light.colors.background }]} />
   </View>;

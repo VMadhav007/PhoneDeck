@@ -39,26 +39,42 @@ function Readout({ value }) {
   return <Text numberOfLines={1} adjustsFontSizeToFit style={[local.readout, { color: colors.signal }]}>{value}</Text>;
 }
 
+function formatStopwatch(value, hundredths) {
+  const formatted = stopwatchTime(value);
+  return hundredths ? formatted : formatted.slice(0, -3);
+}
+
+function StopwatchReadout({ stopwatch, hundredths, active, canUpdate }) {
+  const { elapsed, started } = stopwatch;
+  const [tick, setTick] = useState(() => performance.now());
+
+  useEffect(() => {
+    if (started === null || !active) return;
+    const displayUnit = hundredths ? 10 : 1000;
+    const displayedAt = timestamp => Math.floor((elapsed + Math.max(0, timestamp - started)) / displayUnit);
+    function refresh() {
+      if (!canUpdate()) return;
+      const timestamp = performance.now();
+      const display = displayedAt(timestamp);
+      setTick(previous => displayedAt(previous) === display ? previous : timestamp);
+    }
+    refresh();
+    const interval = setInterval(refresh, hundredths ? 50 : 200);
+    return () => clearInterval(interval);
+  }, [active, canUpdate, elapsed, hundredths, started]);
+
+  const displayed = elapsed + (started === null ? 0 : Math.max(0, tick - started));
+  return <Readout value={formatStopwatch(displayed, hundredths)} />;
+}
+
 function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, canUpdate, hidden }) {
   const { styles } = useTheme();
   const running = stopwatch.started !== null;
-  const [tick, setTick] = useState(() => performance.now());
-  const elapsed = stopwatch.elapsed + (running ? Math.max(0, tick - stopwatch.started) : 0);
-  const format = value => preferences.hundredths ? stopwatchTime(value) : stopwatchTime(value).slice(0, -3);
-
-  useEffect(() => {
-    if (!running || !active) return;
-    function refresh() {
-      if (canUpdate()) setTick(performance.now());
-    }
-    refresh();
-    const interval = setInterval(refresh, preferences.hundredths ? 50 : 200);
-    return () => clearInterval(interval);
-  }, [active, canUpdate, preferences.hundredths, running]);
+  const readout = <StopwatchReadout stopwatch={stopwatch} hundredths={preferences.hundredths}
+    active={active} canUpdate={canUpdate} />;
 
   function toggle() {
     const now = performance.now();
-    setTick(now);
     setStopwatch(previous => previous.started === null ? { ...previous, started: now } :
       { ...previous, elapsed: previous.elapsed + now - previous.started, started: null });
   }
@@ -70,11 +86,11 @@ function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, canUpdat
     });
   }
 
-  if (hidden) return <Readout value={format(elapsed)} />;
+  if (hidden) return readout;
 
   return (
     <>
-      <Readout value={format(elapsed)} />
+      {readout}
       <View style={styles.row}>
         <Button label={running ? 'Pause' : stopwatch.elapsed ? 'Resume' : 'Start'}
           icon={running ? 'pause' : 'play'} accent onPress={toggle} />
@@ -84,7 +100,8 @@ function StopwatchPanel({ stopwatch, setStopwatch, preferences, active, canUpdat
       {stopwatch.laps.map((total, index) => (
         <View key={index} style={styles.split}>
           <Text style={styles.label}>Lap {index + 1}</Text>
-          <Text style={styles.readout}>{format(preferences.lapTotals ? total : total - (stopwatch.laps[index - 1] ?? 0))}</Text>
+          <Text style={styles.readout}>{formatStopwatch(preferences.lapTotals ? total : total - (stopwatch.laps[index - 1] ?? 0),
+            preferences.hundredths)}</Text>
         </View>
       )).reverse()}
     </>
@@ -183,13 +200,43 @@ function PomodoroSettings({ settings, locked, onSave }) {
   );
 }
 
-function PomodoroPanel({ timer, now, busy, message, onToggle, onSkip, onReset, hidden }) {
-  const { styles } = useTheme();
-  const running = timer.deadline !== null;
-  const remaining = timeLeft(timer, now);
-  const duration = phaseDuration(timer);
+function PomodoroProgress({ timer, now, active, canUpdate, nextDeadline, onDeadline }) {
+  const { deadline } = timer;
+  const [sample, setSample] = useState(null);
+
+  useEffect(() => {
+    if (!active || deadline === null || deadline <= now) return;
+    let timeout;
+    function schedule(timestamp) {
+      timeout = setTimeout(refresh, Math.min(Math.max(0, nextDeadline - timestamp), 200));
+    }
+    function refresh() {
+      const timestamp = Date.now();
+      if (timestamp >= nextDeadline) {
+        onDeadline(timestamp);
+      } else {
+        if (canUpdate()) setSample({ deadline, base: now, timestamp });
+        schedule(timestamp);
+      }
+    }
+    schedule(Date.now());
+    return () => clearTimeout(timeout);
+  }, [active, canUpdate, deadline, nextDeadline, now, onDeadline]);
+
+  const timestamp = sample?.base === now && sample.deadline === deadline ? sample.timestamp : now;
+  const remaining = timeLeft(timer, timestamp);
   const total = Math.ceil(remaining / 1000);
   const count = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return <>
+    <Readout value={count} />
+    <DotMeter value={100 * (1 - remaining / phaseDuration(timer))} />
+  </>;
+}
+
+function PomodoroPanel({ timer, now, active, canUpdate, nextDeadline, onDeadline,
+  busy, message, onToggle, onSkip, onReset, hidden }) {
+  const { styles } = useTheme();
+  const running = timer.deadline !== null;
   const status = message || (running && !timer.scheduled ? notificationWarning : '');
 
   return (
@@ -198,12 +245,12 @@ function PomodoroPanel({ timer, now, busy, message, onToggle, onSkip, onReset, h
         <Text style={styles.label}>{phaseLabels[timer.phase]}</Text>
         <Text style={styles.caption}>{timer.completed} completed · Long break every {timer.settings.interval}</Text>
       </View>
-      <Readout value={count} />
-      <DotMeter value={100 * (1 - remaining / duration)} />
+      <PomodoroProgress timer={timer} now={now} active={active} canUpdate={canUpdate}
+        nextDeadline={nextDeadline} onDeadline={onDeadline} />
       <Message>{status}</Message>
       {!hidden && (
         <View style={styles.row}>
-          <Button label={running ? 'Pause' : remaining < duration ? 'Resume' : 'Start'}
+          <Button label={running ? 'Pause' : timer.remaining < phaseDuration(timer) ? 'Resume' : 'Start'}
             icon={running ? 'pause' : 'play'} accent disabled={busy} onPress={onToggle} />
           <Button label="Skip" icon="skip-forward" disabled={busy} onPress={onSkip} />
           <Button label="Reset" disabled={busy} onPress={onReset} />
@@ -219,9 +266,7 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
   const [panel, setPanel] = useState('time');
   const [toolbarHeight, setToolbarHeight] = useState(48);
   const [settingsPanel, setSettingsPanel] = useState(null);
-  const [timeSettingsReady, setTimeSettingsReady] = useState(false);
   const settings = settingsPanel === panel;
-  const showPomodoroCountdown = visible && panel === 'pomodoro' && !settings;
   const [stopwatch, setStopwatch] = useState(emptyStopwatch);
   const [stopwatchPreferences, setStopwatchPreferences] = useState(stopwatchDefaults);
   const [alarm, setAlarm] = useState(null);
@@ -234,14 +279,8 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
   const working = useRef(false);
   const shownAlarm = useRef(null);
   const alarmDue = alarm !== null && alarm.at <= now;
+  const nextDeadline = Math.min(...[alarm?.at, pomodoro.deadline].filter(at => at > now));
   const title = clockModes.find(mode => mode.id === panel).label;
-
-  useEffect(() => {
-    if (!visible || panel !== 'time' || timeSettingsReady) return;
-    // Mount the settings controls after the clock page has settled.
-    const timeout = setTimeout(() => setTimeSettingsReady(true), 180);
-    return () => clearTimeout(timeout);
-  }, [panel, timeSettingsReady, visible]);
 
   useEffect(() => {
     let mounted = true;
@@ -275,20 +314,14 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
   }, [foreground, panel, ready, settings, visible]);
 
   useEffect(() => {
-    if (!foreground || !ready) return;
-    const upcoming = [alarm?.at, pomodoro.deadline].filter(at => at > now);
-    if (!upcoming.length) return;
-    const deadline = Math.min(...upcoming);
-    const delay = Math.max(0, deadline - Date.now());
-    const refreshDelay = showPomodoroCountdown && pomodoro.deadline > now ? Math.min(delay, 200) : delay;
+    if (!foreground || !ready || !Number.isFinite(nextDeadline)) return;
     let timeout = setTimeout(function refresh() {
       const timestamp = Date.now();
-      // Keep deadline handling independent of the countdown's visual refresh.
-      if (timestamp >= deadline || canUpdate()) setNow(timestamp);
-      else timeout = setTimeout(refresh, Math.min(deadline - timestamp, 200));
-    }, refreshDelay);
+      if (timestamp >= nextDeadline) setNow(timestamp);
+      else timeout = setTimeout(refresh, nextDeadline - timestamp);
+    }, Math.max(0, nextDeadline - Date.now()));
     return () => clearTimeout(timeout);
-  }, [alarm?.at, canUpdate, foreground, now, pomodoro.deadline, ready, showPomodoroCountdown]);
+  }, [foreground, nextDeadline, ready]);
 
   useEffect(() => {
     if (!foreground || !alarmDue || alarm.scheduled || shownAlarm.current === alarm.at) return;
@@ -386,9 +419,6 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
 
   let content;
   switch (panel) {
-    case 'time':
-      content = time;
-      break;
     case 'stopwatch':
       content = settings ? (
         <>
@@ -416,7 +446,8 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
           locked={busy || pomodoro.deadline !== null || pomodoro.remaining < phaseDuration(pomodoro)}
           onSave={applyPomodoroSettings} />
       ) : (
-        <PomodoroPanel timer={pomodoro} now={now} busy={busy || !ready} hidden={hidden}
+        <PomodoroPanel timer={pomodoro} now={now} active={foreground && visible} canUpdate={canUpdate}
+          nextDeadline={nextDeadline} onDeadline={setNow} busy={busy || !ready} hidden={hidden}
           message={pomodoroMessage} onToggle={togglePomodoro}
           onSkip={() => setPomodoroStage(nextPomodoro(pomodoro, false))}
           onReset={() => setPomodoroStage(resetPomodoro(pomodoro.settings))} />
@@ -428,20 +459,16 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
   const showFace = panel === 'time' && !showTimeSettings;
   const Container = panel === 'time' ? View : ScrollView;
   return (
-    <View style={[styles.frame, !hidden && { paddingBottom: bottomInset },
-      hidden && showFace && edgeToEdge && local.fullWidth]}>
+    <View style={[styles.frame, !hidden && !showFace && { paddingBottom: bottomInset },
+      showFace && edgeToEdge && local.fullWidth]}>
       <Container key={panel === 'time' ? panel : `${panel}-${settings}`} style={local.fill} {...(panel === 'time' ? {} : {
         keyboardShouldPersistTaps: 'handled', contentContainerStyle: [local.body, !settings && local.centered],
       })}>
         {panel === 'time' ? <>
-          {showFace && <View style={[local.fill, !hidden && { marginTop: Math.max(0, bottomInset + toolbarHeight - 20) }]}>
-            {content}
-          </View>}
-          {(timeSettingsReady || showTimeSettings) && <ScrollView
-            pointerEvents={showTimeSettings ? 'auto' : 'none'}
-            importantForAccessibility={showTimeSettings ? 'auto' : 'no-hide-descendants'}
+          {showFace && time(hidden ? 0 : Math.max(0, bottomInset + toolbarHeight - 10))}
+          {showTimeSettings && <ScrollView
             keyboardShouldPersistTaps="handled" contentContainerStyle={local.body}
-            style={showTimeSettings ? local.fill : local.backgroundSettings}>
+            style={local.fill}>
             <View style={local.section}>
               <Text accessibilityRole="header" style={styles.subheading}>Time settings</Text>
               {timeSettings}
@@ -467,7 +494,7 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
         )}
       </Container>
       {!hidden && (
-        <View style={[styles.row, local.toolbar]}
+        <View style={[styles.row, local.toolbar, showFace && [local.faceToolbar, { bottom: bottomInset }]]}
           onLayout={({ nativeEvent: { layout } }) => setToolbarHeight(layout.height)}>
           <View style={local.buttonGroup} accessibilityRole="tablist">
             {clockModes.map(({ id, label, icon }) => (
@@ -489,11 +516,11 @@ export default function ClockTools({ bottomInset, foreground, visible, canUpdate
 const local = StyleSheet.create({
   fill: { flex: 1 },
   fullWidth: { maxWidth: '100%' },
-  backgroundSettings: { ...StyleSheet.absoluteFill, opacity: 0 },
   body: { flexGrow: 1, alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   centered: { justifyContent: 'center' },
   section: { width: '100%', maxWidth: 560, gap: 12 },
   toolbar: { justifyContent: 'center', gap: 18, paddingHorizontal: 8 },
+  faceToolbar: { position: 'absolute', left: 0, right: 0 },
   buttonGroup: { flexDirection: 'row', gap: 6 },
   alarmNotice: { flexShrink: 0, justifyContent: 'center' },
   noticeText: { flexShrink: 1 },

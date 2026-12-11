@@ -15,6 +15,37 @@ const modeRows = [
 ];
 const singleModeRow = [modeRows.flat()];
 
+const MonitorModes = memo(function MonitorModes({ rows, mode, enabled, showLoader, compact, command }) {
+  const { colors, styles } = useTheme();
+  return <View style={local.modeGrid}>
+    {rows.map(row => (
+      <View key={row[0][0]} style={local.modeRow}>
+        {row.map(([id, label, icon]) => {
+          const selected = mode === id;
+          const color = !enabled && !showLoader ? colors.outline : selected ? colors.signal : colors.muted;
+          return (
+            <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
+              accessibilityState={{ selected, disabled: !enabled }} disabled={!enabled}
+              style={({ pressed, focused }) => [styles.dockTile, local.modeTile,
+                compact && local.compactTile, (pressed || focused) && styles.dockTilePressed]}
+              onPress={() => {
+                if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
+              }}>
+              <DotTexture />
+              <Icon name={icon} size={compact ? 22 : 36} color={color} />
+              <Text numberOfLines={2}
+                style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
+                {label}
+              </Text>
+              {selected && <PixelUnderline style={local.modeIndicator} />}
+            </PixelPressable>
+          );
+        })}
+      </View>
+    ))}
+  </View>;
+});
+
 export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduceMotion }) {
   const { styles: pageStyles } = useTheme();
   const { colors, styles } = themes.dark;
@@ -29,7 +60,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
   const [updated, setUpdated] = useState(null);
   const [error, setError] = useState('');
   const { data, error: feedError, refresh } = useFeed(
-    '/monitor', active && !busy && preview === null, 3500, canUpdate,
+    '/monitor', active && !busy && preview === null, 3500, canUpdate, { skipUnchanged: true },
   );
   const monitor = feedError ? null : updated || data;
   const mode = monitor?.mode;
@@ -53,7 +84,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
     if (!active) releaseSlider();
   }, [active, releaseSlider]);
 
-  async function command(action, value, label) {
+  const command = useCallback(async (action, value, label) => {
     if (pending.current || !active || !canUpdate()) return;
     pending.current = true;
     setBusy(label);
@@ -68,7 +99,7 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
       setBusy(null);
       refresh();
     }
-  }
+  }, [active, canUpdate, refresh]);
 
   return (
     <View style={local.page}>
@@ -86,34 +117,8 @@ export default memo(function Monitor({ active, canUpdate, setSwipeEnabled, reduc
           </Text>
         )}
         <ThemeContext.Provider value={themes.dark}>
-          <View style={local.modeGrid}>
-            {rows.map(row => (
-              <View key={row[0][0]} style={local.modeRow}>
-                {row.map(([id, label, icon]) => {
-                  const selected = mode === id;
-                  const color = !profilesEnabled && !showLoader ? colors.outline : selected ? colors.signal : colors.muted;
-                  return (
-                    <PixelPressable key={id} accessibilityRole="button" accessibilityLabel={label}
-                      accessibilityState={{ selected, disabled: !profilesEnabled }}
-                      disabled={!profilesEnabled}
-                      style={({ pressed, focused }) => [styles.dockTile, local.modeTile,
-                        compact && local.compactTile, (pressed || focused) && styles.dockTilePressed]}
-                      onPress={() => {
-                        if (!selected || id === 'standard') command('mode', id, 'Applying ' + label + '…');
-                      }}>
-                      <DotTexture />
-                      <Icon name={icon} size={compact ? 22 : 36} color={color} />
-                      <Text numberOfLines={2}
-                        style={[styles.dockTileLabel, compact && styles.dockTileLabelCompact, { color }]}>
-                        {label}
-                      </Text>
-                      {selected && <PixelUnderline style={local.modeIndicator} />}
-                    </PixelPressable>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
+          <MonitorModes rows={rows} mode={mode} enabled={profilesEnabled} showLoader={showLoader}
+            compact={compact} command={command} />
           <PixelView style={[styles.card, local.brightnessCard, inlineReadings && local.brightnessInline]}>
             <DotTexture />
             <View style={[styles.split, inlineReadings && local.brightnessControl]}>

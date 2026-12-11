@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { ensureVideoPoster } from './artLibrary';
 import { Button, Icon, useTheme } from './ui';
 
-function ArtPreview({ option, height }) {
+const ArtPreview = memo(function ArtPreview({ option, height }) {
   const { colors } = useTheme();
   const [posterFailed, setPosterFailed] = useState(false);
   const [thumbnail, setThumbnail] = useState(null);
@@ -28,7 +28,7 @@ function ArtPreview({ option, height }) {
         }} />
       : <Icon name={option.video ? 'play' : 'file-text'} color={colors.muted} />}
   </View>;
-}
+});
 
 export default function ArtPicker({ title = 'Background', addLabel = 'Add art',
   emptyText = 'Add art to choose a background.', options, selected, onSelect, onClose, reduceMotion, onAdd, onDelete }) {

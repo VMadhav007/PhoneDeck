@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, G, Line } from 'react-native-svg';
 import DialLabel, { measureLabel } from './ClockDialLabel';
 
@@ -39,7 +39,7 @@ function DialHand({ angle, length }) {
 
 function SecondHand({ accent, fullscreen, brightness }) {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const progress = useRef(new Animated.Value(0)).current;
+  const progress = useAnimatedValue(0);
   const [startAngle] = useState(() => Date.now() % 60000 * 0.006);
 
   useEffect(() => {
@@ -50,9 +50,9 @@ function SecondHand({ accent, fullscreen, brightness }) {
     return () => sweep.stop();
   }, [progress]);
 
-  const rotation = progress.interpolate({
+  const rotation = useMemo(() => progress.interpolate({
     inputRange: [0, 1], outputRange: [startAngle + 'deg', (startAngle + 360) + 'deg'],
-  });
+  }), [progress, startAngle]);
   const scaleX = frame.width / width;
   const scaleY = frame.height / height;
   const transform = fullscreen ? [{ scaleX }, { scaleY }] : [{ scale: Math.min(scaleX, scaleY) }];

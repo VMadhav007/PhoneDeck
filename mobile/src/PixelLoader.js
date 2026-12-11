@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import React, { memo, useEffect, useMemo } from 'react';
+import { Animated, Easing, useAnimatedValue, View } from 'react-native';
 import { useTheme } from './ui';
 
 // Keep the ripple's origin off center as in Dot Matrix's Origin Wave.
@@ -18,9 +18,9 @@ const ringOpacity = Array.from({ length: maxRing + 1 }, (_, ring) => samples.map
   return low + (high - low) * ease((phase - start) / (end - start));
 }));
 
-export default function PixelLoader({ reduceMotion, size = 32 }) {
+export default memo(function PixelLoader({ reduceMotion, size = 32 }) {
   const { colors } = useTheme();
-  const progress = useRef(new Animated.Value(0)).current;
+  const progress = useAnimatedValue(0);
   const dot = size * 0.72 / positions.length;
   const gap = (size - positions.length * dot) / (positions.length - 1);
   const waves = useMemo(() => ringOpacity.map(outputRange => progress.interpolate({
@@ -51,4 +51,4 @@ export default function PixelLoader({ reduceMotion, size = 32 }) {
       ))}
     </View>
   );
-}
+});

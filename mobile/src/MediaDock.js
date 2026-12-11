@@ -1,12 +1,13 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Pressable, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEvent, useEventListener } from 'expo';
+import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import PagerView from 'react-native-pager-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ArtPicker from './ArtPicker';
+import PausableImage from './PausableImage';
 import { choices, emptyLibrary, ensureVideoPoster, eraseCopies, eraseCopy, localVideoBuffer, pickArt } from './artLibrary';
 import { panelBorder, panelMotionForDock } from './PanelFrame';
 import { Button, Message, useDeckLayout, useTheme } from './ui';
@@ -20,28 +21,26 @@ function VideoLoop({ source, position, onFirstFrame, onError }) {
     video.loop = true;
     video.keepScreenOnWhilePlaying = false;
     video.bufferOptions = localVideoBuffer;
-    video.timeUpdateEventInterval = 0.5;
     if (position.current > 0) video.currentTime = position.current;
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
-  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    position.current = currentTime;
-  });
 
   useEffect(() => {
     player.play();
-  }, [player]);
+    // Expo keeps the player alive through effect cleanup, so playback needs no polling.
+    return () => { position.current = player.currentTime; };
+  }, [player, position]);
   useEffect(() => {
     if (status === 'error') onError(true);
   }, [onError, status]);
 
   if (status === 'error') return null;
+  // Playback mounts only after the fullscreen transform and paging have settled.
   return <VideoView player={player} nativeControls={false} contentFit="cover"
-    surfaceType="textureView" style={StyleSheet.absoluteFill} onFirstFrameRender={onFirstFrame} />;
+    surfaceType="surfaceView" style={StyleSheet.absoluteFill} onFirstFrameRender={onFirstFrame} />;
 }
 
-function MediaPreview({ media, active, ready, playing, closing, reduceMotion }) {
-  const image = useRef(null);
+const MediaPreview = memo(function MediaPreview({ media, visible, active, ready, playing, closing, reduceMotion }) {
   const position = useRef(0);
   const [videoPoster, setVideoPoster] = useState(undefined);
   const [imageFailed, setImageFailed] = useState(false);
@@ -51,20 +50,13 @@ function MediaPreview({ media, active, ready, playing, closing, reduceMotion }) 
   const { id, video } = media || {};
 
   useEffect(() => {
-    const preview = image.current;
-    if (!preview) return;
-    const playback = playing ? preview.startAnimating() : preview.stopAnimating();
-    playback.catch(() => {});
-  }, [playing]);
-
-  useEffect(() => {
-    if (!active || playing || !video || videoPoster !== undefined) return;
+    if (!visible || !active || playing || !video || videoPoster !== undefined) return;
     let mounted = true;
     ensureVideoPoster(id, video).then(poster => {
       if (mounted) setVideoPoster(poster);
     });
     return () => { mounted = false; };
-  }, [active, id, playing, video, videoPoster]);
+  }, [active, id, playing, video, videoPoster, visible]);
 
   useLayoutEffect(() => {
     if (!video) return;
@@ -87,6 +79,7 @@ function MediaPreview({ media, active, ready, playing, closing, reduceMotion }) 
     return () => fade.stop();
   }, [closing, playing, posterOpacity, reduceMotion, video, videoFailed, videoReady]);
 
+  if (media && !visible) return null;
   if (!media) {
     return <Text style={local.previewText}>
       {ready ? 'Open the media library to choose a file.' : 'Loading media…'}
@@ -94,7 +87,7 @@ function MediaPreview({ media, active, ready, playing, closing, reduceMotion }) 
   }
   if (video) {
     return <>
-      {playing && <VideoLoop source={video} position={position}
+      {playing && !videoFailed && <VideoLoop source={video} position={position}
         onFirstFrame={() => setVideoReady(true)} onError={setVideoFailed} />}
       {videoPoster && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: posterOpacity }]}>
         <Image source={videoPoster} autoplay={false} contentFit="cover"
@@ -107,11 +100,11 @@ function MediaPreview({ media, active, ready, playing, closing, reduceMotion }) 
     </>;
   }
   if (imageFailed) return <Text style={local.previewText}>Could not open this image.</Text>;
-  return <Image ref={image} source={media.poster} autoplay={playing} contentFit="cover"
+  return <PausableImage source={media.poster} playing={playing} contentFit="cover"
     accessibilityLabel={media.name} onError={() => setImageFailed(true)} style={StyleSheet.absoluteFill} />;
-}
+});
 
-function MediaPager({ options, initialId, active, ready, fullscreen, playing, closing, reduceMotion,
+const MediaPager = memo(function MediaPager({ options, initialId, active, preview, ready, fullscreen, playing, closing, reduceMotion,
   scrollEnabled, onSelect, onClose }) {
   const looping = options.length > 1;
   const pages = useMemo(() => looping ? [options.at(-1), ...options, options[0]] : options, [looping, options]);
@@ -157,16 +150,17 @@ function MediaPager({ options, initialId, active, ready, fullscreen, playing, cl
           }}
           onPress={fullscreen ? onClose : undefined}>
           <View pointerEvents="none" style={local.preview}>
-            <MediaPreview media={media} active={active} ready={ready} closing={closing}
+            <MediaPreview media={media} visible={active || (preview && index === page)}
+              active={active} ready={ready} closing={closing && index === page}
               reduceMotion={reduceMotion} playing={playing && index === page && !scrolling} />
           </View>
         </Pressable>
       )}
     </View>)}
   </PagerView>;
-}
+});
 
-export default memo(function MediaDock({ active, fullscreen, setFullscreen, navigationProgress, reduceMotion }) {
+export default memo(function MediaDock({ active, preview, fullscreen, setFullscreen, navigationProgress, reduceMotion }) {
   const { colors, styles } = useTheme();
   const { contentWidth: width, height } = useDeckLayout();
   const insets = useSafeAreaInsets();
@@ -184,19 +178,18 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, navi
   const expansion = useAnimatedValue(fullscreen ? 1 : 0);
   const { imports } = library;
   const options = useMemo(() => choices({ imports }), [imports]);
+  const libraryKey = useMemo(() => JSON.stringify(options.map(option => option.id)), [options]);
   const media = options.find(option => option.id === library.selectedId);
   const safeWidth = width - 2 * Math.max(insets.left, insets.right);
-  const safeHeight = height - insets.top - insets.bottom;
   const compactWidth = Math.min(560, Math.max(1, safeWidth - 32));
-  const compactHeight = Math.min(330, Math.max(1, safeHeight - 80));
-  const offsetY = (insets.top - insets.bottom) / 2;
+  const compactHeight = Math.min(330, Math.max(1, height - 80));
   const compactFrame = { width: compactWidth, height: compactHeight,
-    left: (width - compactWidth) / 2, top: (height - compactHeight) / 2 + offsetY };
+    left: (width - compactWidth) / 2, top: (height - compactHeight) / 2 };
   const settled = settledMode === fullscreen;
   const controlsVisible = !fullscreen && settled;
   const frameOpacity = useMemo(() => expansion.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [expansion]);
   // Resize the preview and controls together and keep the media's aspect ratio.
-  const navigationMotion = useMemo(() => panelMotionForDock(Animated.multiply(navigationProgress, frameOpacity), 0.94),
+  const navigationMotion = useMemo(() => panelMotionForDock(Animated.multiply(navigationProgress, frameOpacity), 0.94, 0),
     [frameOpacity, navigationProgress]);
   const compactX = compactWidth / Math.max(1, width);
   const compactY = compactHeight / Math.max(1, height);
@@ -207,12 +200,11 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, navi
     const fit = compactX >= compactY ? x : y;
     return {
       frame: [
-        { translateY: expansion.interpolate({ inputRange: [0, 1], outputRange: [offsetY, 0] }) },
         { scaleX: x }, { scaleY: y },
       ],
       content: [{ scaleX: Animated.divide(fit, x) }, { scaleY: Animated.divide(fit, y) }],
     };
-  }, [compactX, compactY, expansion, offsetY]);
+  }, [compactX, compactY, expansion]);
 
   useEffect(() => {
     let mounted = true;
@@ -278,7 +270,7 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, navi
     return () => listener.remove();
   }, [active, closeFullscreen, fullscreen]);
 
-  function saveLibrary(update) {
+  const saveLibrary = useCallback(update => {
     const saving = pendingSave.current.then(async () => {
       const current = savedLibrary.current;
       const next = update(current);
@@ -290,12 +282,14 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, navi
     });
     pendingSave.current = saving.catch(() => {});
     return saving;
-  }
+  }, []);
 
-  function saveSelection(id) {
-    return saveLibrary(current => current.selectedId === id || !current.imports.some(item => item.id === id)
-      ? current : { ...current, selectedId: id });
-  }
+  const saveSelection = useCallback(id => saveLibrary(current =>
+    current.selectedId === id || !current.imports.some(item => item.id === id)
+      ? current : { ...current, selectedId: id }), [saveLibrary]);
+  const onPageSelection = useCallback(id => {
+    saveSelection(id).catch(() => setProblem('Could not save the media selection.'));
+  }, [saveSelection]);
 
   async function addMedia() {
     let items;
@@ -333,13 +327,12 @@ export default memo(function MediaDock({ active, fullscreen, setFullscreen, navi
       <Animated.View style={[local.frame, navigationMotion]}>
         <Animated.View style={[local.panel, { transform: motion.frame }]}>
           <Animated.View style={[local.frame, { transform: motion.content }]}>
-            <MediaPager key={JSON.stringify(options.map(option => option.id)) + ':' + pickerRevision}
+            <MediaPager key={libraryKey + ':' + pickerRevision}
               options={options} initialId={library.selectedId} ready={ready} fullscreen={fullscreen}
-              active={active && !pickerOpen} playing={active && fullscreen && settled && !pickerOpen}
+              active={active && !pickerOpen} preview={preview} playing={active && fullscreen && settled && !pickerOpen}
               closing={closing} reduceMotion={reduceMotion}
               scrollEnabled={active && !pickerOpen && settled && !closing}
-              onSelect={id => saveSelection(id).catch(() => setProblem('Could not save the media selection.'))}
-              onClose={closeFullscreen} />
+              onSelect={onPageSelection} onClose={closeFullscreen} />
           </Animated.View>
           <Animated.View pointerEvents="none" style={[local.border, {
             opacity: frameOpacity, borderWidth: panelBorder.borderWidth / Math.min(compactX, compactY),

@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { G, Line, Text } from 'react-native-svg';
-import DialLabel, { measureLabel } from './ClockDialLabel';
+import Svg, { G, Path, Text } from 'react-native-svg';
 import { fonts, useTheme } from './ui';
 
 const width = 660;
@@ -19,40 +18,39 @@ const markers = Array.from({ length: 60 }, (_, index) => {
   const dx = x * (centerX - 11);
   const dy = y * (centerY - 12);
   const inner = edge - 19 / Math.hypot(dx, dy);
-  return { x1: centerX + dx * inner, y1: centerY + dy * inner,
-    x2: centerX + dx * edge, y2: centerY + dy * edge };
+  return `M${(centerX + dx * inner).toFixed(2)} ${(centerY + dy * inner).toFixed(2)} ` +
+    `L${(centerX + dx * edge).toFixed(2)} ${(centerY + dy * edge).toFixed(2)}`;
+});
+const elapsedMarkers = Array.from({ length: 60 }, (_, seconds) => markers.slice(0, seconds).join(' '));
+const allMarkers = markers.join(' ');
+
+const RingTime = memo(function RingTime({ time, weekday, day, period, accent, brightness, ink }) {
+  return <View style={StyleSheet.absoluteFill}>
+    <Svg width="100%" height="100%" viewBox={viewport}>
+      <G opacity={brightness}>
+        <Text x={centerX} y={59} textAnchor="middle" fontFamily={fonts.mono}
+          fontSize={20} letterSpacing={2} fill={ink}>{weekday + ' ' + day}</Text>
+        <Text x={centerX} y={204} textAnchor="middle" fontFamily="SuperBlocky"
+          fontSize={165} fill={accent}>{time}</Text>
+        {period ? <Text x={centerX} y={239} textAnchor="middle" fontFamily={fonts.mono}
+          fontSize={14} letterSpacing={2} fill={ink}>{period}</Text> : null}
+      </G>
+    </Svg>
+  </View>;
 });
 
 export default function SecondsRingFace({ date, time, period, accent, brightness, showSeconds, fullscreen }) {
   const { colors } = useTheme();
-  const seconds = date.getSeconds();
-  const weekday = weekdayFormat.format(date).toLocaleUpperCase();
-  const day = String(date.getDate());
-  const dateStart = centerX - (measureLabel(weekday, 20) + 5 + measureLabel(day, 20)) / 2;
-
+  const elapsed = elapsedMarkers[date.getSeconds()];
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
     {showSeconds && (
       <Svg width="100%" height="100%" viewBox={viewport}
         preserveAspectRatio={fullscreen ? 'none' : 'xMidYMid meet'}>
-        {markers.map((mark, index) => (
-          <Line key={index} {...mark} stroke={index < seconds ? accent : colors.text}
-            strokeOpacity={index < seconds ? 1 : 0.32}
-            strokeWidth={2.65} strokeLinecap="round" />
-        ))}
+        <Path d={allMarkers} stroke={colors.text} strokeOpacity={0.32} strokeWidth={2.65} strokeLinecap="round" />
+        {!!elapsed && <Path d={elapsed} stroke={accent} strokeWidth={2.65} strokeLinecap="round" />}
       </Svg>
     )}
-    <View style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox={viewport}>
-        <G opacity={brightness}>
-          <DialLabel value={weekday} x={dateStart} y={40} capHeight={20} color={accent} />
-          <DialLabel value={day} x={dateStart + measureLabel(weekday, 20) + 5} y={40}
-            capHeight={20} color={colors.text} />
-          <DialLabel value={time} x={centerX - measureLabel(time, 119) / 2} y={99}
-            capHeight={119} color={accent} />
-          {period ? <Text x={centerX} y={239} textAnchor="middle" fontFamily={fonts.mono}
-            fontSize={13} fill={accent}>{period}</Text> : null}
-        </G>
-      </Svg>
-    </View>
+    <RingTime time={time} weekday={weekdayFormat.format(date).toLocaleUpperCase()} day={String(date.getDate())}
+      period={period} accent={accent} brightness={brightness} ink={colors.text} />
   </View>;
 }

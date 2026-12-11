@@ -17,7 +17,7 @@ export default memo(function Mouse({ active, canUpdate, setSwipeEnabled }) {
   const { contentWidth, height } = useDeckLayout();
   const padWidth = Math.max(96, Math.min(620, contentWidth - 40, (height - 76) * padAspectRatio));
   const padHeight = padWidth / padAspectRatio;
-  const connection = useFeed('/connection', active, 2500, canUpdate);
+  const connection = useFeed('/connection', active, 2500, canUpdate, { skipUnchanged: true });
   const token = connection.data?.mouse === null && active ? connection.data.token : null;
   const [error, setError] = useState('');
   const [touching, setTouching] = useState(false);

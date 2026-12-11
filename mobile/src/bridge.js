@@ -144,7 +144,7 @@ export function sendMouse(token, events) {
   return request('/mouse', [['token', token], ...events.map(event => ['event', event.join(',')])]);
 }
 
-export function useFeed(path, active, interval, canUpdate) {
+export function useFeed(path, active, interval, canUpdate, { skipUnchanged = false } = {}) {
   const [result, setResult] = useState({ data: null, error: '' });
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
@@ -154,6 +154,7 @@ export function useFeed(path, active, interval, canUpdate) {
     let cancelled = false;
     let timer;
     let controller;
+    let lastSnapshot;
     const canPublish = () => !cancelled && canUpdate();
 
     async function poll() {
@@ -165,9 +166,19 @@ export function useFeed(path, active, interval, canUpdate) {
       controller = new AbortController();
       try {
         const data = await request(path, undefined, wifi, controller, canPublish);
-        if (data !== undefined && canPublish()) setResult({ data, error: '' });
-        else nextPoll = 250;
+        if (data === undefined || !canPublish()) {
+          nextPoll = 250;
+        } else if (!skipUnchanged) {
+          setResult({ data, error: '' });
+        } else {
+          const snapshot = JSON.stringify(data);
+          if (snapshot !== lastSnapshot) {
+            lastSnapshot = snapshot;
+            setResult({ data, error: '' });
+          }
+        }
       } catch (error) {
+        lastSnapshot = undefined;
         if (canPublish()) setResult(previous => previous.error === error.message && previous.data === null
           ? previous : { data: null, error: error.message });
         else nextPoll = 250;
@@ -183,7 +194,7 @@ export function useFeed(path, active, interval, canUpdate) {
       clearTimeout(timer);
       controller?.abort();
     };
-  }, [active, canUpdate, interval, path, revision]);
+  }, [active, canUpdate, interval, path, revision, skipUnchanged]);
 
   return { ...result, refresh };
 }
