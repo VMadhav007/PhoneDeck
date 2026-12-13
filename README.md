@@ -33,12 +33,12 @@ https://github.com/user-attachments/assets/f49a7c27-8be3-4c81-afc2-6d925b721a72
 | On your phone | At your desk |
 | --- | --- |
 | **App Dock** | Launch desktop apps and switch Wi-Fi, Bluetooth, and audio devices. |
-| **Music & lyrics** | Control desktop playback and volume, and follow synced lyrics in fullscreen when available. |
+| **Music & lyrics** | Control desktop music and volume, and watch live animated kinetic lyrics in fullscreen on supported tracks. |
 | **Metrics & processes** | Watch live system readings, inspect resource usage, and end eligible processes. |
 | **Trackpad & monitor** | Move the pointer from your phone on GNOME and adjust brightness on a compatible Lenovo Legion R24e. |
 | **Clock & media** | Leave a fullscreen clock on your desk, start a Pomodoro, or display your own photos, GIFs, and videos. |
 
-PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your Linux desktop session.
+PhoneDeck connects to your PC over **USB** or **paired local Wi-Fi**. The Android app is built with Expo and React Native, and a Python bridge runs in your Linux desktop session. In local testing, the bridge used **under 40 MB of RAM** and **about 0.2% CPU**.
 
 ## Installation
 
@@ -156,6 +156,18 @@ Removing the entry takes effect at the next sign-in. Sign out to stop a bridge t
 | Expanded App Dock | Background picker |
 | :---: | :---: |
 | ![Expanded App Dock with the navigation bar tucked away](docs/media/dock-expanded.webp) | ![Background picker with two illustrated scenes and an Add art button](docs/media/background-picker.webp) |
+
+### Music and live kinetic lyrics
+
+Use the **Music** tab to see what’s playing on your Linux PC, skip tracks, pause playback, and adjust volume. Tap **Lyrics** to open a fullscreen view that animates in sync with desktop playback when timed lyrics are available.
+
+![Music panel with the current Spotify track, playback controls, volume slider, and Lyrics button](docs/media/music-playback.webp)
+
+![Fullscreen kinetic lyrics with the active word enlarged in orange](docs/media/lyrics-word.webp)
+
+| Color lyrics | Monochrome lyrics |
+| :---: | :---: |
+| ![Fullscreen lyrics with a highlighted line against a green and gold background](docs/media/lyrics-line.webp) | ![Fullscreen lyrics with the active word highlighted in a white box](docs/media/lyrics-monochrome.webp) |
 
 ### Monitor and system metrics
 
