@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.21'
+}
+def keys = new Properties()
+def signingFile = rootProject.file('signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { keys.load(it) }
+android {
+    namespace 'deck'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.vmadhav007.phonedeck.nativeapp'
+        minSdk 29
+        targetSdk 35
+        versionCode 4
+        versionName '1.0.3'
+    }
+    signingConfigs {
+        localRelease {
+            if (keys.storeFile) {
+                storeFile rootProject.file(keys.storeFile)
+                storePassword keys.password
+                keyAlias keys.alias
+                keyPassword keys.password
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix ".qa" }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (keys.storeFile) signingConfig signingConfigs.localRelease
+        }
+    }
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.0'
+    implementation 'androidx.datastore:datastore-preferences:1.1.7'
+    implementation 'androidx.media3:media3-exoplayer:1.6.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

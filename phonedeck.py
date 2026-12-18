@@ -21,7 +21,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
-from usb import METRO_PORT, maintain_usb_forward, run_usb
+from usb import maintain_usb_forward
 
 # Each entry is a button label followed by the desktop command and its arguments.
 radio_settings = {}
@@ -271,21 +271,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--wifi", metavar="PC_IPV4",
                         help="Also listen on this LAN IPv4 address with a Wi-Fi pairing key.")
-    parser.add_argument("--usb", action="store_true")
-    parser.add_argument("--clear", action="store_true",
-                        help="Clear Metro's cache before starting the Expo Go session.")
+    parser.add_argument("--usb", action="store_true", help="Use automatic ADB forwarding (the default).")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--metro-port", type=int, default=METRO_PORT,
-                        help="Set the Expo Go development server port.")
-    parser.add_argument("--production", action="store_true",
-                        help="Serve production-mode JavaScript in Expo Go over USB.")
     args = parser.parse_args()
-    if args.production and not args.usb:
-        parser.error("--production requires --usb")
-    if args.clear and not args.usb:
-        parser.error("--clear requires --usb")
-    if args.usb and (not 1 <= args.metro_port <= 65535 or args.metro_port == args.port):
-        parser.error("--metro-port must be between 1 and 65535 and differ from --port")
     if args.wifi:
         try:
             address = ipaddress.IPv4Address(args.wifi)
@@ -318,11 +306,8 @@ def main():
             print(f"PhoneDeck Wi-Fi address: {args.wifi}:{wifi.server_port}", flush=True)
             print(f"PhoneDeck Wi-Fi key: {wifi.wifi_key}", flush=True)
         print(f"PhoneDeck bridge listening on 127.0.0.1:{server.server_port}.", flush=True)
-        if args.usb:
-            run_usb(server, production=args.production, metro_port=args.metro_port, clear=args.clear)
-        else:
-            with maintain_usb_forward(server.server_port):
-                server.serve_forever()
+        with maintain_usb_forward(server.server_port):
+            server.serve_forever()
 
 
 if __name__ == "__main__":

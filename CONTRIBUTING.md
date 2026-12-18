@@ -4,13 +4,13 @@ PhoneDeck welcomes bug reports, Linux compatibility findings, documentation fixe
 
 ## Get a local preview
 
-Follow the [USB quick start](README.md#quick-start) to launch PhoneDeck in Expo Go with Fast Refresh. The [setup guide](docs/guide.md) covers standalone APKs, Wi-Fi pairing, and desktop integration requirements.
+Follow the [installation steps](README.md#installation) to run the Kotlin client with the desktop bridge. See the [setup guide](docs/guide.md) for pairing and desktop requirements.
 
 | Area | Where to start |
 | --- | --- |
-| Android screens, themes, and accessibility | [`mobile/src/`](mobile/src) |
+| Android screens, themes, and accessibility | [`mobile-native/app/src/main/java/deck/`](mobile-native/app/src/main/java/deck) |
 | Desktop bridge and panel routes | [`phonedeck.py`](phonedeck.py) |
-| Android USB forwarding and Expo launch | [`usb.py`](usb.py) |
+| Android USB forwarding | [`usb.py`](usb.py) |
 | Desktop bridge tests | [`tests/`](tests) |
 
 ## Report a bug or suggest an idea

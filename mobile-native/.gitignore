@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+signing.properties
+*.jks
+.idea/
+*.apk
+*.apk.sha256
+*.aab
+*.keystore
+app/src/main/assets/newyork.otf

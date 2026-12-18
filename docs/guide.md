@@ -1,37 +1,8 @@
 # PhoneDeck setup and usage
 
-[Back to the project overview](../README.md)
+Build the [native Android client](../mobile-native/README.md#build-and-sign) or follow the [debug installation steps](../README.md#installation). Run the desktop bridge as your normal desktop user.
 
-## Install the standalone Android app
-
-From the repository root, install the mobile dependencies and run the APK build profile. This uses Expo's cloud build service, which uploads the mobile project to Expo. Sign in to an Expo account with access to the linked EAS project, then follow the Android signing prompts on the first build. [Expo APK build guide](https://docs.expo.dev/build-reference/apk/)
-
-```sh
-npm ci --prefix mobile
-cd mobile
-npx eas-cli@latest login --browser
-npx eas-cli@latest build --platform android --profile apk
-```
-
-For a fork using your own Expo account, remove the upstream `expo.owner` and `expo.extra.eas.projectId` entries from your local copy of [mobile/app.json](../mobile/app.json). From `mobile/`, run `npx eas-cli@latest project:init` to link your fork to a project you own before building.
-
-Download the APK from the build link and open it on the phone to install. If the phone is already connected over USB, you can also run `adb -d install -r /path/to/PhoneDeck.apk`.
-
-The `apk` profile builds a standalone release. It runs directly from the Android launcher without Expo Go or Metro.
-
-### Build the APK locally
-
-To build on your PC instead, set up a JDK and the Android SDK with API 37. From the `mobile` directory, run the following. The generated project's default signing is suitable for personal sideloading. Keep using the same signing key when you update an installed APK. [Expo local Android setup](https://docs.expo.dev/get-started/set-up-your-environment/?buildEnv=local&mode=development-build)
-
-```sh
-npx expo prebuild --platform android --no-install
-cd android
-./gradlew :app:assembleRelease
-```
-
-The APK is at `mobile/android/app/build/outputs/apk/release/app-release.apk`, relative to the repository root.
-
-### Connect the installed app to your PC
+## Connect the installed app to your PC
 
 Enable USB debugging on the phone, connect it with a USB data cable, and accept the debugging prompt. Run these commands on the PC from the PhoneDeck repository root as your normal desktop user.
 
@@ -41,7 +12,7 @@ python3 phonedeck.py
 
 Leave the bridge running and open PhoneDeck from the phone's launcher. With Android Platform Tools (`adb`) installed on the PC, the bridge automatically sets up the USB connection and restores it a few seconds after you replug the cable. If it does not connect, check that `adb devices` shows one USB phone as `device`. Keep the bridge on port 8765 for this APK configuration.
 
-### Connect over Wi-Fi
+## Connect over Wi-Fi
 
 Install an APK built from this version. Put the phone and PC on the same local network, then run these commands from the repository root.
 
@@ -53,23 +24,6 @@ python3 phonedeck.py --wifi 192.168.1.42
 Replace the example address with the PC's LAN IPv4 address. On the phone, open the three-dot menu in the bottom dock and choose **Desktop connection**. Enter the address and pairing key printed by the bridge, then tap **Connect over Wi-Fi**. Allow local network access if Android asks. The bridge issues a fresh key on every restart. Choose **Use USB** to switch back.
 
 Wi-Fi uses unencrypted HTTP for the desktop controls, so use it on a trusted network. Enter passwords for new desktop Wi-Fi networks over USB. If a PC firewall blocks the connection, allow TCP port 8765 from your local network.
-
-## Develop on Android over USB
-
-Use Node.js 22.13 or later from the Node 22 LTS line, Python 3, and Android Platform Tools (`adb`) on the PC. Install [Expo Go for SDK 58](https://expo.dev/go) on the phone. Enable USB debugging, connect with a data cable, and accept the phone's USB debugging prompt. Run these commands from the repository root in your Linux desktop session:
-
-```sh
-npm ci --prefix mobile
-python3 phonedeck.py --usb
-```
-
-The command starts the desktop bridge and Metro on the PC, forwards both ports over USB with `adb reverse`, and opens PhoneDeck in Expo Go. Metro serves changes to `mobile/src/` through Fast Refresh. Press `r` in the terminal if Expo Go resumes an old session after you restart Metro. If you reconnect the cable, restart the command to restore USB forwarding. Press Ctrl+C to stop both services.
-
-Metro uses port 8081 and the desktop bridge uses port 8765 by default. Pass `--port PORT` to select a different bridge port. Both services listen locally, so the phone and PC can be on different networks. Running `python3 phonedeck.py` starts only the desktop bridge.
-
-For a smoother Expo Go preview, stop the development session and run `python3 phonedeck.py --usb --production`. This serves minified production JavaScript. Use the regular `--usb` launch when making edits with Fast Refresh.
-
-If Expo Go reports `Failed to fetch` or a download error, close its old preview and stop the old PhoneDeck session. Check that `adb devices` shows your connected phone as `device`. Run `python3 phonedeck.py --usb --clear` to restart Metro and the bridge and restore USB forwarding. If the default Metro port is still occupied by another session, use a free port such as `--metro-port 8082`. Keep the PC terminal running while using the preview.
 
 ## Desktop compatibility
 
@@ -91,7 +45,7 @@ The App Dock shows three rows at a time. Swipe vertically to reach additional ro
 
 Music uses the Linux desktop's MPRIS session through `busctl`. Start playback in a desktop app that exposes MPRIS. Playback stays on the PC. The volume slider controls the default desktop audio output via WirePlumber or PulseAudio when available.
 
-Tap **Lyrics** in Recorder to open the fullscreen view. Voxel uses BBH Hegarty and a synchronized word stack. Android’s Reduce Motion setting displays synchronized static text. Press Android Back to return to Recorder for playback controls.
+Tap **Lyrics** in Recorder to open the fullscreen view. Swipe up or down to change lyric styles. The app remembers your last choice. Android’s Reduce Motion setting displays synchronized static text. Press Android Back to return to Recorder for playback controls.
 
 Spotify playback is detected through the Linux desktop session without Spotify OAuth. The bridge looks up synchronized lyrics through [LRCLIB](https://lrclib.net/) and stores up to 128 successful lookups in `~/.cache/phonedeck/lyrics-v1` (or the equivalent under `XDG_CACHE_HOME`). Previously matched tracks can use this cache offline. The Linux package `python3-gi` enables immediate MPRIS events. `python3-yaml` enables LRCLIB's native word timings. The optional Linux package `python3-pil` enables palette extraction from Spotify covers.
 
