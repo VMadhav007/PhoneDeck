@@ -111,6 +111,7 @@ fun Dock() {
                         .ifBlank {
                             vm.feedback.ifBlank {
                                 if (items.isEmpty()) "Connecting to desktop"
+                                else if (reading.data.s("platform") == "win32") "Windows connected"
                                 else "Desktop connected"
                             }
                         }

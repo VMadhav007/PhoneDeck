@@ -27,7 +27,7 @@ Wi-Fi uses unencrypted HTTP for the desktop controls, so use it on a trusted net
 
 ## Desktop compatibility
 
-Linux is the supported desktop platform. Mouse uses GNOME, and Monitor requires the Linux DDC/CI setup below. On Windows the bridge has basic Dock shortcuts for Files, Notepad, and Calculator, but the Music, Metrics, Processes, Monitor, and Mouse panels currently rely on Linux desktop services. The Clock features run on the Android phone.
+The bridge detects Windows or Linux at startup and supplies the phone with the available controls. See the [Windows installation and hardware notes](windows.md) for the Windows launcher, permissions, and testing steps. The Linux instructions below still apply to GNOME and DDC/CI. Clock and local media run on Android.
 
 ## Phone and desktop behavior
 

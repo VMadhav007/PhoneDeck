@@ -77,7 +77,7 @@ lines:
 
     def test_unsynced_lyrics_do_not_create_a_cache_entry(self):
         with TemporaryDirectory() as directory:
-            with patch("desktop_lyrics.urlopen", return_value=BytesIO(b'{"plainLyrics": "One line"}')):
+            with patch("desktop_lyrics.urlopen", side_effect=[BytesIO(b'{"plainLyrics": "One line"}'), BytesIO(b"[]")]):
                 result = Lyrics(directory).fetch(dict(title="Track", artist="Artist", length=8_000_000))
             self.assertEqual(result, {"status": "unavailable"})
             self.assertEqual(list(Path(directory).iterdir()), [])

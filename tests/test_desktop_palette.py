@@ -18,7 +18,7 @@ class ArtworkPaletteTests(unittest.TestCase):
         image.paste("#0033ff", (0, 0, 8, 32))
         image.save(body, "PNG")
         body.seek(0)
-        with patch("desktop_playback.build_opener") as opener:
+        with patch("playback_core.build_opener") as opener:
             opener.return_value.open.return_value = body
             palette = artwork_palette("https://i.scdn.co/image/cover")
         self.assertRegex(palette["accent"], r"^#[0-9a-f]{6}$")
@@ -34,13 +34,13 @@ class ArtworkPaletteTests(unittest.TestCase):
                 image.paste(minor_color, (0, 0, 4, 4))
                 image.save(body, "PNG")
                 body.seek(0)
-                with patch("desktop_playback.build_opener") as opener:
+                with patch("playback_core.build_opener") as opener:
                     opener.return_value.open.return_value = body
                     palette = artwork_palette("https://i.scdn.co/image/cover")
                 self.assertEqual(palette, {"accent": "#d8d8d8", "secondary": "#929292"})
 
     def test_does_not_fetch_non_spotify_urls(self):
-        with patch("desktop_playback.build_opener") as opener:
+        with patch("playback_core.build_opener") as opener:
             self.assertEqual(artwork_palette("https://i.scdn.co.example.com/cover"), {})
             opener.assert_not_called()
 

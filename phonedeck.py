@@ -1,17 +1,8 @@
 import argparse
 import ipaddress
 import json
-import os
 from contextlib import ExitStack, closing
 
-from pc_processes import Processes
-import desktop_devices
-import pc_metrics
-import desktop_media
-import desktop_radios
-from desktop_monitor import Monitor, MonitorError, MonitorConflict
-from desktop_mouse import Mouse, MouseError
-from desktop_playback import PlaybackFeed
 import secrets
 import socket
 import subprocess
@@ -23,58 +14,39 @@ from urllib.parse import parse_qs, urlsplit
 
 from usb import maintain_usb_forward
 
-# Each entry is a button label followed by the desktop command and its arguments.
-radio_settings = {}
+# Select once, before importing anything that talks to the desktop.
 if sys.platform == "win32":
-    apps = {
-        "Files": ["explorer.exe", str(Path.home())],
-        "Notepad": ["notepad.exe"],
-        "Calculator": ["calc.exe"],
-    }
-elif sys.platform == "darwin":
-    apps = {
-        "Files": ["open", str(Path.home())],
-        "TextEdit": ["open", "-a", "TextEdit"],
-        "Calculator": ["open", "-a", "Calculator"],
-    }
+    from windows_backend import runtime
+    from windows_backend import devices as desktop_devices, radios as desktop_radios
+    from windows_backend import media as desktop_media, counters as pc_metrics
+    from windows_backend.counters import Processes
+    from windows_backend.monitor import Monitor
+    from windows_backend.mouse import Mouse
+    from windows_backend.shortcuts import apps, radio_settings
+    from windows_backend.media import PlaybackFeed
 else:
-    import shutil
+    import desktop_devices
+    import desktop_media
+    import desktop_radios
+    import pc_metrics
+    from pc_processes import Processes
+    from desktop_monitor import Monitor
+    from desktop_mouse import Mouse
+    from desktop_playback import PlaybackFeed
 
-    def installed(*commands):
-        return next((command for command in commands if shutil.which(command[0])), None)
+    if sys.platform == "darwin":
+        radio_settings = {}
+        apps = {
+            "Files": ["open", str(Path.home())],
+            "TextEdit": ["open", "-a", "TextEdit"],
+            "Calculator": ["open", "-a", "Calculator"],
+        }
+    else:
+        from linux_shortcuts import apps, radio_settings
 
-    gnome = "gnome" in os.getenv("XDG_CURRENT_DESKTOP", "").lower()
-    # Let the session manager handle blanking and wake-on-input together.
-    screen_off = ["xdg-screensaver", "activate"]
-    if gnome:
-        screen_off = ["busctl", "--user", "call", "org.gnome.ScreenSaver",
-                      "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "SetActive", "b", "true"]
-    snip = installed(["gnome-screenshot", "-a"], ["spectacle", "-r"], ["xfce4-screenshooter", "-r"])
-    if not snip and gnome:
-        snip = installed(["gjs", str(Path(__file__).with_name("snip.js").resolve())])
-    apps = {
-        "Terminal": installed(["x-terminal-emulator"], ["gnome-terminal"], ["konsole"]),
-        "VS Code": installed(["code"]),
-        "Browser": installed(["x-www-browser"], ["sensible-browser"]),
-        "Files": installed(["xdg-open", str(Path.home())]),
-        "Spotify": installed(["spotify"], ["xdg-open", "https://open.spotify.com/"]),
-        "Discord": installed(["discord"], ["xdg-open", "https://discord.com/app"]),
-        "Snip": snip,
-        "Task Manager": installed(["gnome-system-monitor"], ["plasma-systemmonitor"], ["xfce4-taskmanager"]),
-        "Mute": installed(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
-                          ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"]),
-        "Screen Off": installed(screen_off) if gnome or os.getenv("XDG_SESSION_TYPE") == "x11" else None,
-        "Lock": installed(["xdg-screensaver", "lock"], ["loginctl", "lock-session"]),
-        "Settings": installed(["gnome-control-center"], ["systemsettings"], ["xfce4-settings-manager"]),
-        "Wi-Fi": None,
-        "Bluetooth": None,
-        "Crunchyroll": installed(["xdg-open", "https://www.crunchyroll.com/"]),
-        "JioHotstar": installed(["xdg-open", "https://www.hotstar.com/in"]),
-    }
-    radio_settings = {
-        "Wi-Fi": installed(["gnome-control-center", "wifi"]),
-        "Bluetooth": installed(["gnome-control-center", "bluetooth"], ["blueman-manager"]),
-    }
+from monitor_core import MonitorError, MonitorConflict
+from mouse_protocol import MouseError
+
 
 class Panel(BaseHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
@@ -131,6 +103,7 @@ class Panel(BaseHTTPRequestHandler):
                 shortcuts.append(shortcut)
             return self.respond(200, {
                 "token": self.server.token,
+                "platform": sys.platform,
                 "mouse": self.server.mouse.error,
                 "shortcuts": shortcuts,
             })
@@ -140,7 +113,10 @@ class Panel(BaseHTTPRequestHandler):
             except OSError:
                 return self.respond(503, {"error": "Process readings unavailable."})
         if self.path == "/metrics":
-            return self.respond(200, self.server.metrics.sample())
+            try:
+                return self.respond(200, self.server.metrics.sample())
+            except OSError:
+                return self.respond(503, {"error": "System readings unavailable."})
         if self.path == "/monitor":
             try:
                 return self.respond(200, self.server.monitor.state())
@@ -249,7 +225,9 @@ class Panel(BaseHTTPRequestHandler):
         if not command:
             return self.respond(400, {"error": "Shortcut unavailable."})
         try:
-            if label == "Screen Off":
+            if callable(command):
+                message = command() or f"Launch requested for {label}."
+            elif label == "Screen Off":
                 subprocess.run(command, stdin=subprocess.DEVNULL, check=True, timeout=5)
                 message = "Screen blanking requested. Press Shift on the PC to wake it."
             else:
@@ -283,6 +261,8 @@ def main():
             parser.error("--wifi requires a specific LAN interface address")
 
     with ExitStack() as stack:
+        if sys.platform == "win32":
+            stack.callback(runtime.close)
         server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", args.port), Panel))
         mouse = stack.enter_context(closing(Mouse()))
         server.processes = Processes()

@@ -49,46 +49,46 @@ fun Reading.position(): Long {
 
 @Composable
 internal fun Cover(url: String, m: Modifier) {
-    if (!url.startsWith("https://") || !Active.current) return
+    val thumbnail = url.startsWith("data:image/jpeg;base64,") && url.length <= 100_000
+    if ((!thumbnail && !url.startsWith("https://")) || !Active.current) return
     val image by
         produceState<ImageBitmap?>(null, url) {
             value =
                 withContext(Dispatchers.IO) {
                     runCatching {
-                            Bridge.client
-                                .newCall(Request.Builder().url(url).build())
-                                .execute()
-                                .use { response ->
-                                    val bytes =
-                                        response.body!!
-                                            .source()
-                                            .also { require(!it.request(2097153)) }
-                                            .readByteArray()
-                                    require(bytes.size <= 2097152)
-                                    val options =
-                                        android.graphics.BitmapFactory.Options().apply {
-                                            inJustDecodeBounds = true
-                                        }
-                                    android.graphics.BitmapFactory.decodeByteArray(
-                                        bytes,
-                                        0,
-                                        bytes.size,
-                                        options,
-                                    )
-                                    options.inJustDecodeBounds = false
-                                    while (
-                                        max(options.outWidth, options.outHeight) /
-                                            options.inSampleSize.coerceAtLeast(1) > 512
-                                    ) options.inSampleSize =
-                                        options.inSampleSize.coerceAtLeast(1) * 2
-                                    android.graphics.BitmapFactory.decodeByteArray(
-                                            bytes,
-                                            0,
-                                            bytes.size,
-                                            options,
-                                        )
-                                        ?.asImageBitmap()
+                        val bytes =
+                            if (thumbnail) {
+                                android.util.Base64.decode(url.substringAfter(','), android.util.Base64.DEFAULT)
+                            } else {
+                                Bridge.client.newCall(Request.Builder().url(url).build()).execute().use {
+                                    it.body!!.source().also { source -> require(!source.request(2097153)) }
+                                        .readByteArray()
                                 }
+                            }
+                        require(bytes.size <= 2097152)
+                        val options =
+                            android.graphics.BitmapFactory.Options().apply {
+                                inJustDecodeBounds = true
+                            }
+                        android.graphics.BitmapFactory.decodeByteArray(
+                            bytes,
+                            0,
+                            bytes.size,
+                            options,
+                        )
+                        options.inJustDecodeBounds = false
+                        while (
+                            max(options.outWidth, options.outHeight) /
+                                options.inSampleSize.coerceAtLeast(1) > 512
+                        ) options.inSampleSize =
+                            options.inSampleSize.coerceAtLeast(1) * 2
+                        android.graphics.BitmapFactory.decodeByteArray(
+                                bytes,
+                                0,
+                                bytes.size,
+                                options,
+                            )
+                            ?.asImageBitmap()
                         }
                         .getOrNull()
                 }
